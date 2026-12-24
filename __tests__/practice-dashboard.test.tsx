@@ -1,5 +1,5 @@
 import React from "react"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PracticeDashboard } from "@/components/practice/PracticeDashboard"
 import type { PracticeOption } from "@/hooks/usePracticeData"
@@ -17,7 +17,10 @@ vi.mock("framer-motion", () => ({
   }),
 }))
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const options: PracticeOption[] = [
   { id: "mysore", created_at: "2026-06-19", label: "一序列", notes: "Mysore", is_custom: false },
@@ -26,6 +29,32 @@ const options: PracticeOption[] = [
 ]
 
 describe("PracticeDashboard", () => {
+  it("2026 回顾随本地日期显示，跨年保留，2 月 1 日零点自动隐藏", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 23, 23, 59, 59))
+    render(
+      <PracticeDashboard
+        annualReview={<button>2026回顾</button>}
+        practiceOptions={options}
+        selectedOption={null}
+        lockedOptionIds={new Set()}
+        chantEnabled={false}
+        onOptionTap={vi.fn()}
+        onStartPractice={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText("2026回顾")).toBeNull()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(screen.getByText("2026回顾")).toBeTruthy()
+    vi.setSystemTime(new Date(2027, 0, 31, 23, 59, 59))
+    fireEvent(document, new Event("visibilitychange"))
+    expect(screen.getByText(/1 月 31 日/)).toBeTruthy()
+    expect(screen.getByText("2026回顾")).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(screen.getByText(/2 月 1 日/)).toBeTruthy()
+    expect(screen.queryByText("2026回顾")).toBeNull()
+  })
+
   it("分发选项点击并展示锁定与音频状态", () => {
     const onOptionTap = vi.fn()
     render(

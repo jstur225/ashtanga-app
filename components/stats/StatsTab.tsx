@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef } from "react"
+import { AnnualReportEntry } from "@/components/annual/AnnualReportEntry"
 import dynamic from "next/dynamic"
 import { AnimatePresence, motion } from "framer-motion"
 import { ChevronRight, Crown, Download, Loader2, Settings, Sparkles, User } from "lucide-react"
@@ -44,7 +45,8 @@ export interface StatsTabProps {
   onOpenFakeDoor: () => void
   showXiaohongshuModal: boolean
   setShowXiaohongshuModal: (value: boolean) => void
-  user?: { email?: string | null } | null
+  user?: { id?: string; email?: string | null } | null
+  reportLoading?: boolean
   showPWAInstallTutorial: boolean
   setShowPWAInstallTutorial: (value: boolean) => void
 }
@@ -88,6 +90,7 @@ export function StatsTab({
   showPWAInstallTutorial,
   setShowPWAInstallTutorial,
   user,
+  reportLoading,
 }: StatsTabProps) {
   const { promptInstall } = usePWAInstall()
 
@@ -293,6 +296,14 @@ export function StatsTab({
                 {dynamicText}
               </motion.h3>
             </AnimatePresence>
+            <AnnualReportEntry
+              loading={reportLoading}
+              user={user}
+              profileOwner={profile.user_id}
+              records={practiceHistory}
+              options={practiceOptions}
+              isPro={!!membership?.is_active}
+            />
           </div>
 
           <div className="p-4 pt-0">
