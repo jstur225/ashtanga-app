@@ -3,9 +3,17 @@
 import { useState, useEffect } from 'react';
 import { useLocalStorage } from 'react-use';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  parseAndValidateImportData,
+  sortRecordsByDate,
+  migrateOldOptions,
+  serializeExportData,
+} from '@/lib/import-export';
+import { DEFAULT_GUIDED_AUDIO_VARIANT } from '@/lib/guided-audio-variants';
 
 export interface PracticeRecord {
   id: string;
+  user_id?: string;
   created_at: string;
   updated_at: string; // ⭐ 新增：最后修改时间，用于同步时判断最新版本
   date: string;
@@ -13,23 +21,32 @@ export interface PracticeRecord {
   duration: number;
   notes: string;
   photos: string[];
-  breakthrough?: string;
-  start_time?: string; // ⭐ 新增：练习开始时间，ISO 8601 格式（如 2026-03-05T11:53:00+08:00）
+  breakthrough?: string | null;
+  start_time?: string | null; // ⭐ 新增：练习开始时间，ISO 8601 格式（如 2026-03-05T11:53:00+08:00）
+  color_level?: number;
+  is_tutorial?: boolean;
 }
 
 export interface PracticeOption {
   id: string;
+  user_id?: string;
   created_at: string;
   label: string;
   notes?: string;
   is_custom: boolean;
-  is_preset?: boolean;      // 新增：是否预设特殊选项
-  audio_src?: string;       // 新增：音频文件路径
-  can_edit?: boolean;       // 新增：是否可编辑（默认true）
+  isCustom?: boolean;
+  is_fixed?: boolean;
+  is_preset?: boolean;      // 是否预设特殊选项
+  visible?: boolean;
+  audio_src?: string;       // 音频文件路径
+  can_edit?: boolean;       // 是否可编辑（默认true）
+  updated_at?: string;      // 最后修改时间
+  color_level?: number;
 }
 
 export interface UserProfile {
   id: string;
+  user_id?: string;
   created_at: string;
   updated_at: string; // ⭐ 新增：最后修改时间，用于同步时判断最新版本
   name: string;
@@ -37,32 +54,31 @@ export interface UserProfile {
   avatar: string | null;
   phone?: string;
   email?: string;
-  is_pro: boolean;
   // 新增：历史练习数据校准
   historical_days?: number;           // 历史练习天数
   historical_avg_minutes?: number;    // 历史平均每次时长（分钟）
 }
 
+// 选项数量限制
+export const MAX_SLOTS_FREE = 3;
+export const MAX_SLOTS_PRO = 11;
+
 // 口令跟练预设选项
-export const GUIDED_AUDIO_OPTION: PracticeOption & { icon?: string } = {
+export const GUIDED_AUDIO_OPTION: PracticeOption = {
   id: 'guided_audio',
   created_at: '2026-01-01T00:00:00.000Z',
   label: '一序列',
-  notes: '老掌门人口令',
+  notes: DEFAULT_GUIDED_AUDIO_VARIANT.note,
   is_custom: false,
   is_preset: true,
-  audio_src: '/audio/guruji-led-primary.m4a',
+  audio_src: DEFAULT_GUIDED_AUDIO_VARIANT.audioSrc,
   can_edit: false,
-  icon: '🔊'
 };
 
-const DEFAULT_OPTIONS: PracticeOption[] = [
-  { id: '1', created_at: new Date().toISOString(), label: '一序列', notes: 'Mysore', is_custom: false },
-  { id: '2', created_at: new Date().toISOString(), label: '一序列', notes: 'Led class', is_custom: false },
-  { id: '3', created_at: new Date().toISOString(), label: '二序列', notes: 'Mysore', is_custom: false },
-  { id: '4', created_at: new Date().toISOString(), label: '二序列', notes: 'Led class', is_custom: false },
-  { id: '5', created_at: new Date().toISOString(), label: '半序列', notes: '站立+休息', is_custom: false },
-  { id: '6', created_at: new Date().toISOString(), label: '休息日', notes: '满月/新月', is_custom: false },
+// 默认选项（新用户首次使用时自动创建）
+export const DEFAULT_OPTIONS: PracticeOption[] = [
+  { id: uuidv4(), created_at: new Date().toISOString(), label: '一序列', notes: 'Mysore', is_custom: false },
+  { id: uuidv4(), created_at: new Date().toISOString(), label: '半序列', notes: '站立+休息', is_custom: false },
 ];
 
 export const usePracticeData = () => {
@@ -76,7 +92,6 @@ export const usePracticeData = () => {
     name: '阿斯汤加习练者',
     signature: '练习、练习，一切随之而来。',
     avatar: null,
-    is_pro: false,
   });
 
   // 只在第一次初始化时设置默认值（如果 localStorage 为空）
@@ -97,6 +112,8 @@ export const usePracticeData = () => {
         if (hasEnglishLabels) {
           console.log('🔄 [数据迁移] 检测到旧版本英文选项，自动转换为中文...');
           const migratedOptions = parsedOptions.map(opt => {
+            // ⭐ 用户自定义选项不参与迁移，避免「一序列Led」等名字被改写为「一序列」
+            if (opt.is_custom) return opt;
             // 只转换 label 为中文，保留原有的 notes 不变
             const label = opt.label?.toLowerCase() || '';
             const notes = opt.notes || '';
@@ -122,46 +139,127 @@ export const usePracticeData = () => {
       }
     }
 
+    // ⭐ 数据迁移：确保记录中的 photos 字段是数组格式（处理从云端同步下来的 JSON 字符串）
+    try {
+      const storedRecords = localStorage.getItem('ashtanga_records');
+      if (storedRecords && storedRecords !== '[]') {
+        const parsedRecords: PracticeRecord[] = JSON.parse(storedRecords);
+        let needsMigration = false;
+        const migratedRecords = parsedRecords.map(r => {
+          // 如果 photos 是字符串，解析为数组
+          if (r.photos && typeof r.photos === 'string') {
+            try {
+              needsMigration = true;
+              return { ...r, photos: JSON.parse(r.photos) };
+            } catch (e) {
+              console.error('[数据迁移] 解析 photos 失败:', r.photos);
+              return { ...r, photos: [] };
+            }
+          }
+          // 如果 photos 未定义或为 null，设置为空数组
+          if (!r.photos) {
+            needsMigration = true;
+            return { ...r, photos: [] };
+          }
+          return r;
+        });
+        if (needsMigration) {
+          console.log('🔄 [数据迁移] 修复 records 中的 photos 字段格式');
+          setRecords(migratedRecords);
+        }
+      }
+    } catch (e) {
+      console.error('❌ [数据迁移] 处理 records 失败:', e);
+    }
+
     // 为首次用户添加教程记录
     const storedRecords = localStorage.getItem('ashtanga_records');
     if (!storedRecords || storedRecords === '[]') {
-      const now = new Date().toISOString();
+      const now = new Date();
+      // ⭐ 教程记录日期为本月1号
+      const firstDayOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const nowStr = now.toISOString();
 
       const tutorialRecords: PracticeRecord[] = [
         {
           id: `tutorial-${Date.now()}-1`,
-          created_at: now,
-          date: '2026-01-11',
+          created_at: nowStr,
+          updated_at: nowStr,
+          date: firstDayOfMonth,
           type: '一序列 Mysore',
           duration: 5400,
-          notes: `👋 同学你好，欢迎使用熬汤日记！
+          notes: `🔴特别提醒
+👈点击左侧日期区域，可编辑或删除记录
 
-功能说明：
-📱 Tab1 - 今日练习
-
-• 先选择练习类型，再点击"开始练习"计时
-• 练习结束后填写觉察笔记并保存
-• 可标记"突破时刻"记录里程碑
-
-📖 Tab2 - 觉察日记
-
-• 点击记录卡片可分享或编辑
-🔴 点击左侧日期区域可完整编辑或删除记录
-• 点击右上角"+"添加过往练习
-
-回顾记录，看见坚持的力量。🌟
-
-📊 Tab3 - 我的数据
-
-• 热力图：绿点越多=练习越多
-• 练习统计：总天数、总时长、平均时长
-• 个人信息：点击头像可修改昵称和签名
-• 数据管理：导出/导入数据备份`,
-          photos: []
+🌟Mysore，让我们找回到自我的锚点`,
+          photos: [],
+          is_tutorial: true,
         }
       ];
 
       setRecords(tutorialRecords);
+    }
+
+    // ⭐ 一次性迁移：将旧 tutorial- 前缀的教程记录标记为 is_tutorial: true
+    // 迁移完成后此代码可在后续版本移除
+    try {
+      const storedRecords = localStorage.getItem('ashtanga_records');
+      if (storedRecords && storedRecords !== '[]') {
+        const parsedRecords: PracticeRecord[] = JSON.parse(storedRecords);
+        const hasUnmigratedTutorial = parsedRecords.some(
+          r => !r.is_tutorial && r.id && r.id.startsWith('tutorial-')
+        );
+        if (hasUnmigratedTutorial) {
+          console.log('🔄 [数据迁移] 检测到旧版 tutorial- 前缀记录，标记为 is_tutorial: true');
+          const migratedRecords = parsedRecords.map(r =>
+            (r.id && r.id.startsWith('tutorial-') && !r.is_tutorial)
+              ? { ...r, is_tutorial: true }
+              : r
+          );
+          localStorage.setItem('ashtanga_records', JSON.stringify(migratedRecords));
+          setRecords(migratedRecords);
+          console.log('✅ [数据迁移] 教程记录已标记完成');
+        }
+      }
+    } catch (e) {
+      console.error('❌ [数据迁移] tutorial- 迁移失败:', e);
+    }
+
+    // ⭐ 清理残留的草稿记录并确保排序（用户刷新页面或关闭浏览器导致草稿未被删除）
+    try {
+      const storedRecords = localStorage.getItem('ashtanga_records');
+      if (storedRecords && storedRecords !== '[]') {
+        const parsedRecords: PracticeRecord[] = JSON.parse(storedRecords);
+
+        // 步骤1：清理草稿记录
+        const cleanedRecords = parsedRecords.filter(r => r.type !== '草稿');
+        const draftRecordsCount = parsedRecords.length - cleanedRecords.length;
+
+        if (draftRecordsCount > 0) {
+          console.log(`🧹 [清理草稿] 发现 ${draftRecordsCount} 条残留的草稿记录，正在清理...`);
+        }
+
+        // 步骤2：确保记录按日期倒序排序（最新的在最前面）
+        // 注意：使用 [...cleanedRecords] 创建副本，避免原地排序
+        const sortedRecords = [...cleanedRecords].sort((a, b) => {
+          return new Date(b.date).getTime() - new Date(a.date).getTime();
+        });
+
+        // 步骤3：检查是否有变化（草稿被清理或顺序需要调整）
+        const hasOrderChanges = cleanedRecords.some((r, i) => r.id !== sortedRecords[i]?.id);
+        const needsUpdate = draftRecordsCount > 0 || hasOrderChanges;
+
+        if (needsUpdate) {
+          if (hasOrderChanges) {
+            console.log('🔄 [排序] 记录未按日期排序，重新排序...');
+          }
+          localStorage.setItem('ashtanga_records', JSON.stringify(sortedRecords));
+          setRecords(sortedRecords);
+          console.log('✅ [初始化] 记录已清理草稿并排序');
+        }
+      }
+    } catch (e) {
+      console.error('❌ [初始化] 清理草稿或排序失败:', e);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 只在组件挂载时执行一次
@@ -278,18 +376,29 @@ export const usePracticeData = () => {
     label: string,
     label_zh?: string,
     notes?: string,
-    onSync?: () => void // ⭐ 新增：同步回调
+    onSync?: () => void,
+    isPro?: boolean,
+    colorLevel?: number
   ) => {
+    const existingOptions = options || [];
+    const maxSlots = isPro ? MAX_SLOTS_PRO : MAX_SLOTS_FREE;
+    if (existingOptions.length >= maxSlots) {
+      console.error(`[addOption] 选项已满，最多${maxSlots}个`);
+      return null;
+    }
+
+    const now = new Date().toISOString();
     const newOption: PracticeOption = {
       id: uuidv4(),
-      created_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
       label: label_zh || label,
       notes,
       is_custom: true,
+      color_level: colorLevel ?? 3,
     };
-    setOptions([...(options || []), newOption]);
+    setOptions([...existingOptions, newOption]);
 
-    // ⭐ 触发同步回调（延迟执行，确保状态已更新）
     setTimeout(() => {
       onSync?.();
     }, 100);
@@ -301,10 +410,11 @@ export const usePracticeData = () => {
     id: string,
     label: string,
     notes?: string,
+    color_level?: number, // ⭐ 色阶等级
     onSync?: () => void // ⭐ 新增：同步回调
   ) => {
     setOptions((options || []).map(o =>
-      o.id === id ? { ...o, label, notes } : o
+      o.id === id ? { ...o, label, notes, color_level: color_level ?? 3 } : o
     ));
 
     // ⭐ 触发同步回调（延迟执行，确保状态已更新）
@@ -315,72 +425,42 @@ export const usePracticeData = () => {
 
   const deleteOption = (
     id: string,
-    onSync?: () => void // ⭐ 新增：同步回调
+    onSync?: () => void
   ) => {
     setOptions((options || []).filter(o => o.id !== id));
 
-    // ⭐ 触发同步回调（延迟执行，确保状态已更新）
     setTimeout(() => {
       onSync?.();
     }, 100);
   };
 
   const exportData = () => {
-    // 移除头像，避免 base64 数据过大导致无法复制
-    const { avatar, ...profileWithoutAvatar } = profile;
-    const data = {
-      records,
-      options,
-      profile: profileWithoutAvatar,
-      export_at: new Date().toISOString(),
-    };
-    const jsonString = JSON.stringify(data, null, 2);
-    return jsonString;
+    return serializeExportData(records || [], options || [], profile || null);
   };
 
   const importData = (jsonString: string) => {
-    try {
-      const data = JSON.parse(jsonString);
-
-      // 验证数据结构
-      if (!data.records && !data.options && !data.profile) {
-        console.error('Invalid data structure: missing required fields');
-        return false;
-      }
-
-      // 修复：导入记录后按日期倒序排序（最新的日期在上面）
-      if (data.records) {
-        const sortedRecords = [...data.records].sort((a, b) => {
-          return new Date(b.date).getTime() - new Date(a.date).getTime();
-        });
-        setRecords(sortedRecords);
-      }
-
-      // 修复：迁移旧的选项数据结构
-      if (data.options) {
-        const migratedOptions = data.options.map((opt: any) => {
-          const { label_zh, isCustom, ...rest } = opt;  // 移除旧字段
-          return {
-            ...rest,
-            // 如果有 label_zh，用它替换 label（中文覆盖英文）
-            label: label_zh || opt.label || '',
-            // 迁移 isCustom → is_custom
-            is_custom: isCustom !== undefined ? isCustom : (opt.is_custom !== undefined ? opt.is_custom : true),
-            // 确保 notes 字段存在
-            notes: opt.notes || '',
-          };
-        });
-        setOptions(migratedOptions);
-      }
-
-      if (data.profile) setProfile(data.profile);
-
-      console.log('Data imported successfully');
-      return true;
-    } catch (e) {
-      console.error('Failed to import data:', e);
+    const result = parseAndValidateImportData(jsonString);
+    if (!result.valid || !result.data) {
+      console.error('Failed to import data:', result.error);
       return false;
     }
+
+    const { data } = result;
+
+    // 导入记录后按日期倒序排序（最新的日期在上面）
+    if (data.records) {
+      setRecords(sortRecordsByDate(data.records) as PracticeRecord[]);
+    }
+
+    // 迁移旧的选项数据结构
+    if (data.options) {
+      setOptions(migrateOldOptions(data.options) as any);
+    }
+
+    if (data.profile) setProfile(data.profile);
+
+    console.log('Data imported successfully');
+    return true;
   };
 
   const clearAllData = () => {
@@ -394,7 +474,6 @@ export const usePracticeData = () => {
       name: '阿斯汤加习练者',
       signature: '练习、练习，一切随之而来。',
       avatar: null,
-      is_pro: false,
     });
   };
 

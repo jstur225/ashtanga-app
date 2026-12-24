@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "action": "disallow",
+      "page": "pages/index/index"
+    },
+    {
+      "action": "disallow",
+      "page": "pages/privacy/privacy"
+    },
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

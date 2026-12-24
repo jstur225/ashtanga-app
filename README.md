@@ -2,12 +2,39 @@
 
 > 一个专注阿斯汤加瑜伽打卡和身体觉察的记录工具
 
+## 开发维护入口（2026-06-25）
+
+如果你是下次回来继续重构/维护，先读这里，不要重新排查半天：
+
+- 当前重构状态：阶段 1–6 主体完成，审核补漏完成，L4 登录态稳定化完成。
+- 恢复入口：[`docs/architecture/REFACTOR_RESUME.md`](./docs/architecture/REFACTOR_RESUME.md)
+- 开发说明：[`docs/guides/DEVELOPMENT.md`](./docs/guides/DEVELOPMENT.md)
+- SEO / GEO 增长计划：[`docs/growth/SEO_GEO_GROWTH_PLAN.md`](./docs/growth/SEO_GEO_GROWTH_PLAN.md)
+- SEO / GEO 基线与内容地图：[`docs/growth/SEO_GEO_BASELINE.md`](./docs/growth/SEO_GEO_BASELINE.md) · [`docs/growth/SEO_GEO_CONTENT_MAP.md`](./docs/growth/SEO_GEO_CONTENT_MAP.md)
+- 重构路线图：[`docs/architecture/DECOUPLING_ROADMAP.md`](./docs/architecture/DECOUPLING_ROADMAP.md)
+- 测试矩阵：[`docs/architecture/DECOUPLING_TEST_MATRIX.md`](./docs/architecture/DECOUPLING_TEST_MATRIX.md)
+
+当前验证基线：
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npx.cmd vitest run
+npm.cmd run build
+npm.cmd run measure:initial-js
+npm.cmd run test:L4
+```
+
+最近一次结果：TypeScript / lint / Vitest 49 文件 527 项 / build / 首屏 JS 测量 / L4 51 项全部通过；L5 真实云端测试 3 文件 / 8 项通过。L4 登录态测试已用本地 seed 固化；L5 已通过本地 `.env.test` 和专用测试账号验证。
+
 ## 项目状态
 🎉 **MVP已完成**
 - ✅ 数据持久化完成
 - ✅ 云端部署成功（Vercel）
+- ✅ `master2` 低风险 UI/工具解耦完成（6476 行 → 2738 行）
+- ✅ 自动检查通过：167 项测试、TypeScript、轻量 lint、生产构建
 
-**在线地址**: （待配置自定义域名）
+**在线地址**: https://ash.ashtangalife.online
 
 ---
 
@@ -47,45 +74,85 @@
 ### 核心功能（v1.0）
 - ✅ 打卡计时功能（精准计时，支持暂停）
 - ✅ 练习记录保存到云端（Supabase数据库）
+- ✅ 云端数据同步（多设备同步）
+- ✅ 账号登录系统（邮箱绑定）
 - ✅ 觉察日记（历史记录查看，时间线布局）
 - ✅ 编辑记录功能（修改觉察文字、照片、突破标题）
 - ✅ 删除记录功能（确认对话框删除）
 - ✅ 数据持久化（刷新页面数据不丢失）
+- ✅ 数据导出（JSON格式备份）
 - ✅ 用户设置（练习选项管理）
 - ✅ 日历热力图（练习可视化）
 - ✅ 数据统计（累计天数、累计熬汤时长、平均时长）
-- ✅ **月相日历系统**（新月/满月日期标记，已练习日期黄色小亮点）
+- ✅ **月相日历系统**（新月/满月日期标记/Moon Day休息日提醒，已练习日期黄色小亮点）
+- ✅ **日历本月统计**（本月熬汤天数、时长、平均时长、连续熬汤周数统计卡片）
+- ✅ **月度统计分享卡片**（810×1080px高清分享图，支持保存图片）
+- ✅ **时光轴无限滚动**（下滑自动加载上一个月记录）
+- ✅ 分享功能（生成打卡卡片，保存图片）
+- ✅ 口令跟练（一序列梵文口令音频，支持缓存和进度控制）
+- ✅ **开篇唱诵**（倒计时 → 播放唱诵音频 → 自动开始练习计时，Pro 可自定义倒计时时长）
+- ✅ **固定功能栏**（唱诵开关 + 口令跟练 + 今日练习人数，不计入用户选项名额）
+- ✅ **今日练习次数**（实时显示当日全平台总练习次数，单击刷新）
+- ✅ **照片上传**（支持练习照片记录，OSS存储，Lightbox放大查看）
+- ✅ **公开内容中心**（阿斯汤加科普文章、工具介绍、作者页，瑜伽杂志版式）
+- ✅ **SEO / GEO 增长基础**（sitemap、robots.txt、结构化数据、20+ 固定测试集）
+- ✅ **会员系统**（激活码开通 Pro，支持季卡/年卡，照片 9 张、练习选项 11 个）
+- ✅ **新用户福利**（绑定邮箱即赠 31 天 Pro 会员，自动开通）
+- ✅ **开通引导**（一个弹窗内支持激活码开通和复制开发者微信购买）
+- ✅ **日历标注**（自定义日历标记，Pro 9 种标注类型，批量管理）
+- ✅ **Pro 到期降级**（超出免费上限的选项锁定，数据保留不删除）
+- ✅ **全站统计追踪**（每日活跃用户、新设备、绑定用户、练习次数，Supabase SQL 查询）
+- ✅ **匿名练习埋点**（未绑定用户完成练习也记录到 `daily_user_activity.has_practiced`，区分「打开看看」和「确实练了」的设备）
 
 ### 技术实现
 - ✅ Next.js 16 + React 19 + TypeScript
 - ✅ Supabase PostgreSQL数据库
 - ✅ Radix UI组件库 + Tailwind CSS
 - ✅ 响应式设计（移动端优先）
+- ✅ **阿里云OSS**（预签名URL上传，安全高效）
+
+### 本地验证
+
+```bash
+npm run typecheck
+npm run lint
+npx vitest run
+npm run build
+```
+
+练习页已按功能拆分为 `components/journal`、`components/stats`、`components/settings`、`components/practice-record` 和 `components/practice`。日期/时长/HTML 工具位于 `lib/practice-utils.ts`；下一阶段提取 `usePracticeSession`，之后再处理媒体 Hook 与 Tab 真正按需加载。
+
+长期解耦与测试计划：
+
+- [解耦路线图](./docs/architecture/DECOUPLING_ROADMAP.md)
+- [自动化测试矩阵](./docs/architecture/DECOUPLING_TEST_MATRIX.md)
 
 ---
 
 ## 🚧 开发中功能
 
-- ⏳ 照片上传和存储（压缩+Supabase Storage）
 - ⏳ 加载状态提示优化
 - ⏳ 错误提示美化（toast替代alert）
-- ⏳ 分享功能（生成打卡卡片）
 
 ### 未来功能（v2.0+）
 - ⏳ 体式#Tag系统（筛选对比）
 - ⏳ 成就墙（突破时刻汇总）
-- ⏳ 月相系统（Moon Day休息日提醒）
-- ⏳ 数据导出（回忆生成）
 
 ---
 
 ## 💰 付费模式
 
-**定价**：30元/年 或 3元/月
+**定价**：
+- 月卡：¥9.9 / 31 天
+- 季卡：¥19.8 / 90 天（月均 ¥6.6）
+- 年卡：¥69.8 / 365 天（月均 ¥5.8）
+- 体验卡：免费（绑定邮箱自动赠 31 天 Pro）
+
+**购买渠道**：联系开发者微信 `xiao519216978` 获取激活码
 
 **商业模式**：
-- 免费功能：基础打卡、时间记录、文字日记
-- 付费功能：照片#Tag筛选、多图存储、成就墙
+- 免费功能：基础打卡、时间记录、文字日记、月相日历、口令跟练（每条记录 1 张照片、单张 5 MB、3 个练习选项、1 种日历标注、1 种日历颜色、1 分钟唱诵倒计时）
+- Pro 功能：每条记录 9 张照片、单张 30 MB、11 个练习选项、9 种日历标注、4 种日历颜色、自定义唱诵倒计时
 
 ---
 
@@ -150,17 +217,19 @@
 ```
 Ashtanga_app/
 ├── README.md                        # 项目说明（本文件）
-├── PROJECT_LOG.md                   # 开发日志（详细记录）
-├── 阿斯汤加打卡app设计方案.md        # 完整设计文档
+├── ASHTANGA_PROJECT_LOG.md          # 开发日志（详细记录）
+├── TODO.md                          # 当前进度与后续任务
 ├── SUPABASE_SETUP_GUIDE.md          # Supabase配置指南
-├── yoga-app-homepage/               # Next.js项目（源代码）
-│   ├── app/                         # Next.js App Router
-│   ├── components/                  # React组件
-│   ├── lib/                         # 工具函数
-│   │   ├── database.ts             # 数据库CRUD操作
-│   │   └── supabase.ts             # Supabase连接配置
-│   └── public/                      # 静态资源
+├── app/                             # Next.js App Router
+├── components/                      # React组件（按 journal/stats/settings 等功能拆分）
+├── hooks/                           # 数据、认证、同步等 Hooks
+├── lib/                             # 纯函数与服务封装
+├── __tests__/                       # Vitest 自动化测试
+├── public/                          # 静态资源
+├── content/                         # SEO 公开内容（科普文章）
+│   └── knowledge/                   #   阿斯汤加知识、工具介绍
 ├── docs/                            # 文档目录
+│   ├── growth/                      #   SEO / GEO 增长文档
 │   ├── research/                    # 竞品调研文档
 │   │   ├── 全平台竞品对比报告_2026-01-16.md
 │   │   ├── 小红书用户洞察报告_2026-01-16.md
@@ -171,7 +240,7 @@ Ashtanga_app/
 │   │   └── 竞品体验报告/
 │   └── guides/                      # 开发指南
 │       └── app开发流程指南_非技术人员AI开发.md
-└── screenshots/                     # 截图存放
+└── archive/                         # 历史文档归档
 ```
 
 ---
@@ -343,7 +412,7 @@ vs iOS：
 ---
 
 **创建时间**：2026-01-14
-**最后更新**：2026-01-19
-**当前版本**：v1.0.0（已部署）
+**最后更新**：2026-07-03
+**当前版本**：v1.2.1（已部署）
 **项目状态**：🎉 云端运行中
-**下一步行动**：配置自定义域名、测试云端功能
+**下一步行动**：SEO / GEO 上线后观察抓取与索引，小红书双号运营

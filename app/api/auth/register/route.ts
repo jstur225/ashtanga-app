@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
+import { supabase, getSupabaseServiceClient } from '@/lib/supabase'
+import { ensureProfileAndGetId } from '@/lib/membership-utils'
+import { normalizeAuthEmail } from '@/lib/auth-email'
 
 /**
  * 服务端注册 API
@@ -7,15 +9,11 @@ import { supabase } from '@/lib/supabase'
  */
 export async function POST(request: NextRequest) {
   try {
-    const { email, password, verificationCode } = await request.json()
-
-    console.log('========== 服务端注册请求 ==========')
-    console.log('邮箱:', email)
-    console.log('验证码:', verificationCode)
+    const { email: rawEmail, password, verificationCode } = await request.json()
+    const email = normalizeAuthEmail(rawEmail)
 
     // 1. 参数验证
     if (!email || !password || !verificationCode) {
-      console.log('❌ 缺少必要参数')
       return NextResponse.json(
         { error: '请提供邮箱、密码和验证码' },
         { status: 400 }
@@ -58,29 +56,20 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .single()
 
-    console.log('验证码查询结果:', { verificationData, verificationError })
-
     if (verificationError || !verificationData) {
-      console.log('❌ 验证码验证失败')
       return NextResponse.json(
         { error: '验证码错误或已过期' },
         { status: 400 }
       )
     }
 
-    console.log('✅ 验证码验证成功')
-
     // 4. 验证码正确，开始注册
-    console.log('开始调用 Supabase 注册...')
-
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
     })
 
     if (error) {
-      console.error('❌ Supabase 注册失败:', error)
-
       // 提供更友好的错误信息
       if (error.message.includes('User already registered')) {
         return NextResponse.json(
@@ -95,17 +84,43 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    console.log('✅ Supabase 注册成功:', data)
+    // 5. 赠送31天试用会员
+    try {
+      if (data.user) {
+        const serviceClient = getSupabaseServiceClient()
+        const profileId = await ensureProfileAndGetId(serviceClient, data.user)
 
-    // 5. 标记验证码为已使用
+        // 检查是否已有会员（防重复）
+        const { data: existing } = await serviceClient
+          .from('user_memberships')
+          .select('id')
+          .eq('user_id', profileId)
+          .maybeSingle()
+
+        if (!existing) {
+          const expiresAt = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000)
+          await serviceClient.from('user_memberships').insert({
+            user_id: profileId,
+            email,
+            type: 'trial',
+            started_at: new Date().toISOString(),
+            expires_at: expiresAt.toISOString(),
+            activated_by_code_id: null,
+          })
+        }
+      }
+    } catch (membershipError) {
+      // 赠送失败不影响账号创建，但必须留下可检索日志，避免静默漏发。
+      console.error('[Registration] 31-day trial grant failed', membershipError)
+    }
+
+    // 6. 标记验证码为已使用
     await supabase
       .from('verification_codes')
       .update({ used: true })
       .eq('id', verificationData.id)
 
-    console.log('✅ 验证码已标记为已使用')
-
-    // 6. 返回成功响应
+    // 7. 返回成功响应
     return NextResponse.json({
       success: true,
       data: {
@@ -114,8 +129,7 @@ export async function POST(request: NextRequest) {
       }
     })
 
-  } catch (error: any) {
-    console.error('❌ 注册异常:', error)
+  } catch {
     return NextResponse.json(
       { error: '注册失败，请重试' },
       { status: 500 }

@@ -1,10 +1,9 @@
 "use client"
 
-import React, { useEffect } from "react"
+import React, { useEffect, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { motion, Variants } from "framer-motion"
-import { ArrowRight, Timer, BookOpen, BarChart3, ChevronDown, Moon, Shield, Coffee, Leaf, Wind, Github } from "lucide-react"
+import { ArrowRight, Timer, BookOpen, BarChart3, ChevronDown, Moon, Shield, Coffee, Leaf, Wind, Github, Loader2 } from "lucide-react"
 
 // --- Animation Variants ---
 const fadeInUp: Variants = {
@@ -20,26 +19,28 @@ const stagger: Variants = {
     visible: { transition: { staggerChildren: 0.15 } }
 }
 
-const scaleIn: Variants = {
-    hidden: { opacity: 0, scale: 0.8 },
-    visible: {
-        opacity: 1,
-        scale: 1,
-        transition: { duration: 0.5, ease: "easeOut" }
-    }
-}
-
 export default function MobileLandingPage() {
-    const router = useRouter()
+    const [isNavigating, setIsNavigating] = useState(false)
 
     // 检查是否已经看过落地页
     useEffect(() => {
         const hasSeenLanding = localStorage.getItem('has_seen_landing')
         if (hasSeenLanding === 'true') {
-            // 已经看过，直接跳转到练习页
-            router.replace('/practice')
+            window.__ashtangaRuntimeDiagnostic?.('landing_auto_navigation', {
+                destination: '/practice',
+            })
+            // 使用整页导航，让 Service Worker 可以在 Wi-Fi/CDN 卡顿时回退到最近成功页面。
+            window.location.replace('/practice')
         }
-    }, [router])
+    }, [])
+
+    const handleStartPractice = () => {
+        localStorage.setItem('has_seen_landing', 'true')
+        window.__ashtangaRuntimeDiagnostic?.('landing_manual_navigation', {
+            destination: '/practice',
+        })
+        setIsNavigating(true)
+    }
 
     return (
         <div className="min-h-screen bg-[#F9F7F2] text-[#2A4B3C] font-serif selection:bg-[#2A4B3C] selection:text-[#F9F7F2] overflow-x-hidden pb-12">
@@ -73,19 +74,19 @@ export default function MobileLandingPage() {
                 </div>
 
                 {/* Top Right: Start Practice Button with Glassmorphism */}
-                <button
-                    onClick={() => {
-                        // 保存已访问标记
-                        localStorage.setItem('has_seen_landing', 'true')
-                        // 跳转到练习页
-                        router.push('/practice')
-                    }}
-                    className="flex items-center gap-2 px-3 py-1 bg-gradient-to-br from-[#2A4B3C] to-[#1a2f26] text-[#C1A268] rounded-full shadow-lg hover:shadow-[#C1A268]/20 border border-[#C1A268]/20 active:scale-95 transition-all duration-300 relative overflow-hidden group backdrop-blur-md"
+                <a
+                    href="/practice"
+                    onClick={handleStartPractice}
+                    className={`flex items-center gap-2 px-3 py-1 bg-gradient-to-br from-[#2A4B3C] to-[#1a2f26] text-[#C1A268] rounded-full shadow-lg hover:shadow-[#C1A268]/20 border border-[#C1A268]/20 active:scale-95 transition-all duration-300 relative overflow-hidden group backdrop-blur-md ${isNavigating ? 'opacity-50 pointer-events-none' : ''}`}
                 >
                     <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
                     <span className="text-[10px] font-serif tracking-widest relative z-10">开始练习</span>
-                    <ArrowRight className="w-3 h-3 relative z-10 group-hover:translate-x-0.5 transition-transform" />
-                </button>
+                    {isNavigating ? (
+                        <Loader2 className="w-3 h-3 relative z-10 animate-spin" />
+                    ) : (
+                        <ArrowRight className="w-3 h-3 relative z-10 group-hover:translate-x-0.5 transition-transform" />
+                    )}
+                </a>
             </nav>
 
             {/* 2. Hero Section */}
@@ -305,7 +306,7 @@ export default function MobileLandingPage() {
                             <CompactInfoRow
                                 icon={Coffee}
                                 title="免费使用"
-                                desc="无任何广告，无功能上的限制。"
+                                desc="无任何广告，全平台能用。"
                             />
                         </motion.div>
                         <motion.div variants={fadeInUp} className="h-[1px] bg-[#2A4B3C]/5 w-full"></motion.div>
@@ -319,14 +320,36 @@ export default function MobileLandingPage() {
                     </div>
                 </motion.div>
 
+                <motion.div
+                    variants={fadeInUp}
+                    className="rounded-3xl border border-[#2A4B3C]/10 bg-white p-6 text-left"
+                >
+                    <h2 className="text-xl font-serif text-[#2A4B3C]">阿斯汤加工具与小白科普</h2>
+                    <p className="mt-2 text-sm leading-6 text-[#2A4B3C]/65">
+                        记录自己的练习，读懂常见名词和体式名称。这里不做体式教学。
+                    </p>
+                    <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                        <Link href="/tools/ashtanga-practice-tracker" className="rounded-xl bg-[#F9F7F2] p-4 text-[#2A4B3C]">
+                            阿斯汤加练习记录工具
+                        </Link>
+                        <Link href="/ashtanga/practice-record" className="rounded-xl bg-[#F9F7F2] p-4 text-[#2A4B3C]">
+                            怎样记录一次练习
+                        </Link>
+                        <Link href="/ashtanga" className="rounded-xl bg-[#F9F7F2] p-4 text-[#2A4B3C]">
+                            阿斯汤加入门科普
+                        </Link>
+                        <Link href="/authors/shao-bingbing" className="rounded-xl bg-[#F9F7F2] p-4 text-[#2A4B3C]">
+                            关于烧冰冰
+                        </Link>
+                    </div>
+                </motion.div>
+
                 {/* 底部CTA按钮 */}
                 <div className="flex justify-center mt-8 mb-4">
-                    <button
-                        onClick={() => {
-                            localStorage.setItem('has_seen_landing', 'true')
-                            router.push('/practice')
-                        }}
-                        className="group relative px-8 py-4 bg-gradient-to-br from-[#2A4B3C] to-[#1a2f26] text-[#C1A268] rounded-full shadow-xl hover:shadow-[#C1A268]/40 border-2 border-[#C1A268] active:scale-95 transition-all duration-300 overflow-hidden"
+                    <a
+                        href="/practice"
+                        onClick={handleStartPractice}
+                        className={`group relative px-8 py-4 bg-gradient-to-br from-[#2A4B3C] to-[#1a2f26] text-[#C1A268] rounded-full shadow-xl hover:shadow-[#C1A268]/40 border-2 border-[#C1A268] active:scale-95 transition-all duration-300 overflow-hidden inline-block ${isNavigating ? 'opacity-50 pointer-events-none' : ''}`}
                     >
                         {/* 背景光泽效果 */}
                         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-12 -translate-x-full group-hover:translate-x-full transition-transform duration-500 ease-in-out"></div>
@@ -334,9 +357,13 @@ export default function MobileLandingPage() {
                         {/* 按钮内容 */}
                         <div className="flex items-center gap-3 relative z-10">
                             <span className="text-lg font-serif tracking-widest">开始练习</span>
-                            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-300" />
+                            {isNavigating ? (
+                                <Loader2 className="w-5 h-5 relative z-10 animate-spin" />
+                            ) : (
+                                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-300" />
+                            )}
                         </div>
-                    </button>
+                    </a>
                 </div>
 
                 <motion.div

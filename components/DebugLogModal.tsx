@@ -1,8 +1,7 @@
 'use client'
 
-import React, { useState } from 'react'
-import { X, Copy, Check, Bug } from 'lucide-react'
-import { toast } from 'sonner'
+import React from 'react'
+import { X, Bug, Download } from 'lucide-react'
 
 interface DebugLogModalProps {
   isOpen: boolean
@@ -11,16 +10,19 @@ interface DebugLogModalProps {
 }
 
 export function DebugLogModal({ isOpen, onClose, logContent }: DebugLogModalProps) {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = async () => {
+  const handleDownload = () => {
     try {
-      await navigator.clipboard.writeText(logContent)
-      setCopied(true)
-      toast.success('✅ 已复制到剪贴板')
-      setTimeout(() => setCopied(false), 2000)
+      const blob = new Blob([logContent], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `ashtanga-debug-log-${new Date().toISOString().split('T')[0]}.json`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
     } catch (err) {
-      toast.error('复制失败，请手动复制')
+      console.error('[DebugLogModal] 下载失败:', err)
     }
   }
 
@@ -55,7 +57,7 @@ export function DebugLogModal({ isOpen, onClose, logContent }: DebugLogModalProp
               <div>
                 <h2 className="text-lg font-serif text-foreground">运行日志</h2>
                 <p className="text-xs text-muted-foreground font-serif mt-0.5">
-                  如遇问题，请复制本日志发给开发者
+                  如遇问题，请导出日志发给开发者
                 </p>
               </div>
             </div>
@@ -66,7 +68,7 @@ export function DebugLogModal({ isOpen, onClose, logContent }: DebugLogModalProp
             {/* 提示信息 */}
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-100 mb-4">
               <p className="text-xs text-amber-700 font-serif leading-relaxed">
-                💡 点击下方按钮复制，或手动选择文本复制
+                💡 点击下方按钮导出 JSON 文件发给开发者
               </p>
             </div>
 
@@ -87,24 +89,11 @@ export function DebugLogModal({ isOpen, onClose, logContent }: DebugLogModalProp
           {/* 固定底部按钮 */}
           <div className="flex-shrink-0 p-6 pt-0">
             <button
-              onClick={handleCopy}
-              className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl font-serif transition-all ${
-                copied
-                  ? 'bg-green-500 text-white'
-                  : 'bg-gradient-to-br from-[rgba(45,90,39,0.85)] to-[rgba(74,122,68,0.7)] text-white hover:opacity-90'
-              }`}
+              onClick={handleDownload}
+              className="w-full flex items-center justify-center gap-2 p-3 rounded-xl font-serif transition-all bg-gradient-to-br from-[rgba(45,90,39,0.85)] to-[rgba(74,122,68,0.7)] text-white hover:opacity-90"
             >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span className="text-sm">已复制</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  <span className="text-sm">复制日志</span>
-                </>
-              )}
+              <Download className="w-4 h-4" />
+              <span className="text-sm">导出文件</span>
             </button>
           </div>
         </div>

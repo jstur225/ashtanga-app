@@ -1,11 +1,12 @@
 'use client'
 
 import { motion, AnimatePresence } from 'framer-motion'
-import { X } from 'lucide-react'
+import { X, Copy, Check } from 'lucide-react'
 import Image from 'next/image'
+import { useState } from 'react'
+import { toast } from 'sonner'
 
-// 版本号 - 每次更新文案时修改此版本号
-export const INVITE_VERSION = 'v2'
+const WECHAT_ID = 'xiao519216978'
 
 interface XiaohongshuInviteModalProps {
   isOpen: boolean
@@ -13,9 +14,26 @@ interface XiaohongshuInviteModalProps {
 }
 
 export function XiaohongshuInviteModal({ isOpen, onClose }: XiaohongshuInviteModalProps) {
-  const handleJoin = () => {
-    // 直接关闭弹窗
-    onClose()
+  const [copiedWx, setCopiedWx] = useState(false)
+
+  const copyWechatId = async () => {
+    try {
+      await navigator.clipboard.writeText(WECHAT_ID)
+      setCopiedWx(true)
+      toast.success('微信号已复制')
+      setTimeout(() => setCopiedWx(false), 2000)
+    } catch {
+      // fallback
+      const textarea = document.createElement('textarea')
+      textarea.value = WECHAT_ID
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+      setCopiedWx(true)
+      toast.success('微信号已复制')
+      setTimeout(() => setCopiedWx(false), 2000)
+    }
   }
 
   return (
@@ -39,54 +57,51 @@ export function XiaohongshuInviteModal({ isOpen, onClose }: XiaohongshuInviteMod
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               transition={{ duration: 0.2 }}
-              className="bg-card rounded-[24px] shadow-[0_8px_32px_rgba(45,90,39,0.3)] w-full max-w-md overflow-hidden"
+              className="bg-card rounded-[24px] shadow-[0_8px_32px_rgba(45,90,39,0.3)] w-full max-w-md overflow-hidden relative"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* 标题栏 */}
-              <div className="flex items-center justify-between p-6 border-b border-border">
-                <h2 className="text-xl font-serif text-foreground">🐸 招募第一批"股东"</h2>
-                <button
-                  onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-colors"
-                >
-                  <X className="w-4 h-4 text-muted-foreground" />
-                </button>
+              {/* 关闭按钮 */}
+              <button
+                onClick={onClose}
+                className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/60 backdrop-blur-sm flex items-center justify-center hover:bg-white/80 transition-colors"
+              >
+                <X className="w-4 h-4 text-muted-foreground" />
+              </button>
+
+              {/* 图片 */}
+              <div className="w-full">
+                <Image
+                  src="/xhs-join-group2.jpg"
+                  alt="进群方法"
+                  width={400}
+                  height={300}
+                  className="w-full h-auto"
+                  priority
+                />
               </div>
 
-              {/* 内容区 */}
+              {/* 文案 + 按钮 */}
               <div className="p-6 space-y-4">
-                <p className="text-sm text-muted-foreground font-serif leading-relaxed">
-                  现在的「熬汤日记」还很简陋
+                <p className="text-sm text-foreground font-serif leading-relaxed">
+                  ✋汤友你好，欢迎进小红书交流群
                 </p>
                 <p className="text-sm text-muted-foreground font-serif leading-relaxed">
-                  诚邀各位"精神股东"进群指导
+                  如果使用上有建议或bug，可以直接联系我微信，后面会拉个微信汤友群~
                 </p>
                 <p className="text-sm text-muted-foreground font-serif leading-relaxed">
-                  你的意见，决定了App长什么样。
-                </p>
-                <p className="text-sm text-muted-foreground font-serif leading-relaxed">
-                  入股不亏，垫子上见！🧘‍♂️
+                  🐸{WECHAT_ID}
                 </p>
 
-                {/* 进群方法图片 */}
-                <div className="rounded-xl overflow-hidden border border-border">
-                  <Image
-                    src="/进群方法.png"
-                    alt="进群方法"
-                    width={400}
-                    height={300}
-                    className="w-full h-auto"
-                    priority
-                  />
+                {/* 联系按钮 */}
+                <div className="pt-2">
+                  <button
+                    onClick={copyWechatId}
+                    className="w-full py-3 px-4 rounded-full bg-[#07C160] text-white font-serif text-sm transition-all hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2"
+                  >
+                    {copiedWx ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedWx ? '已复制' : '复制微信号'}
+                  </button>
                 </div>
-
-                {/* 加入按钮 */}
-                <button
-                  onClick={handleJoin}
-                  className="w-full py-4 rounded-full bg-gradient-to-br from-[rgba(45,90,39,0.85)] to-[rgba(74,122,68,0.7)] backdrop-blur-md border border-white/20 shadow-[0_4px_16px_rgba(45,90,39,0.25)] text-white font-serif transition-all hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2"
-                >
-                  马上去加入
-                </button>
               </div>
             </motion.div>
           </div>

@@ -1,11 +1,10 @@
-import { domToPng } from 'modern-screenshot'
-import html2canvas from 'html2canvas'
+// 截图功能：仅使用 modern-screenshot，懒加载
 
 // 类型定义
 export interface ScreenshotResult {
   success: boolean
   dataUrl?: string
-  method: 'modern-screenshot' | 'html2canvas' | 'failed'
+  method: 'modern-screenshot' | 'failed'
   error?: string
   duration: number
 }
@@ -24,7 +23,7 @@ export interface ExportLogEntry {
   recordDate?: string
   duration: number
   attempts: {
-    method: 'modern-screenshot' | 'html2canvas'
+    method: 'modern-screenshot'
     success: boolean
     error?: string
     duration: number
@@ -41,13 +40,9 @@ export interface ExportLogEntry {
 function detectBrowserCapabilities() {
   const userAgent = navigator.userAgent
 
-  // 检测微信浏览器
   const isWeChat = /MicroMessenger/i.test(userAgent)
-
-  // 检测移动设备
   const isMobile = /Mobile|Android|iPhone|iPad|iPod/i.test(userAgent)
 
-  // 检测浏览器名称和版本
   let name = 'Unknown'
   let version: string | undefined
 
@@ -79,180 +74,72 @@ function detectBrowserCapabilities() {
     name = 'Quark'
   }
 
-  return {
-    name,
-    version,
-    isWeChat,
-    isMobile,
-    userAgent
-  }
+  return { name, version, isWeChat, isMobile, userAgent }
 }
 
-// 使用 modern-screenshot 截图
+// 动态加载 modern-screenshot 并截图
 async function captureWithModernScreenshot(
-  element: HTMLElement
+  element: HTMLElement,
+  scale: number = 2
 ): Promise<{ success: boolean; dataUrl?: string; error?: string; duration: number }> {
   const startTime = Date.now()
 
   try {
+    const { domToPng } = await import('modern-screenshot')
     const dataUrl = await domToPng(element, {
-      scale: 2,
+      scale,
       backgroundColor: '#ffffff',
-      fetch: {
-        bypassingCache: true
-      }
+      fetch: { bypassingCache: true }
     })
 
-    return {
-      success: true,
-      dataUrl,
-      duration: Date.now() - startTime
-    }
+    return { success: true, dataUrl, duration: Date.now() - startTime }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
-    return {
-      success: false,
-      error: errorMessage,
-      duration: Date.now() - startTime
-    }
+    return { success: false, error: errorMessage, duration: Date.now() - startTime }
   }
 }
 
-// 使用 html2canvas 截图
-async function captureWithHtml2Canvas(
-  element: HTMLElement
-): Promise<{ success: boolean; dataUrl?: string; error?: string; duration: number }> {
-  const startTime = Date.now()
-
-  try {
-    const canvas = await html2canvas(element, {
-      backgroundColor: '#ffffff',
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      allowTaint: true
-    })
-
-    const dataUrl = canvas.toDataURL('image/png')
-
-    return {
-      success: true,
-      dataUrl,
-      duration: Date.now() - startTime
-    }
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error)
-    return {
-      success: false,
-      error: errorMessage,
-      duration: Date.now() - startTime
-    }
-  }
-}
-
-// 主函数：带降级的截图功能
+// 主函数：截图 + 下载
 export async function captureWithFallback(
   element: HTMLElement,
   options?: CaptureOptions
 ): Promise<ScreenshotResult> {
   const startTime = Date.now()
   const browserInfo = detectBrowserCapabilities()
-  const attempts: ExportLogEntry['attempts'] = []
 
-  // 第一层：尝试 modern-screenshot
-  console.log('尝试方法1: modern-screenshot')
-  const result1 = await captureWithModernScreenshot(element)
+  console.log('截图中: modern-screenshot')
+  const result = await captureWithModernScreenshot(element, options?.scale || 2)
 
-  attempts.push({
-    method: 'modern-screenshot',
-    success: result1.success,
-    error: result1.error,
-    duration: result1.duration
-  })
-
-  if (result1.success && result1.dataUrl) {
-    // 下载图片
-    downloadImage(result1.dataUrl, options?.filename || 'ashtanga-practice.png')
-
-    // 记录日志
-    const logEntry: ExportLogEntry = {
-      timestamp: new Date().toISOString(),
-      success: true,
-      userAgent: browserInfo.userAgent,
-      recordDate: options?.filename?.match(/ashtanga-(.+)\.png/)?.[1],
-      duration: Date.now() - startTime,
-      attempts,
-      browserInfo
-    }
-
-    options?.onLog?.(logEntry)
-
-    return {
-      success: true,
-      dataUrl: result1.dataUrl,
-      method: 'modern-screenshot',
-      duration: Date.now() - startTime
-    }
-  }
-
-  // 第二层：尝试 html2canvas
-  console.log('modern-screenshot 失败，尝试方法2: html2canvas')
-  const result2 = await captureWithHtml2Canvas(element)
-
-  attempts.push({
-    method: 'html2canvas',
-    success: result2.success,
-    error: result2.error,
-    duration: result2.duration
-  })
-
-  if (result2.success && result2.dataUrl) {
-    // 下载图片
-    downloadImage(result2.dataUrl, options?.filename || 'ashtanga-practice.png')
-
-    // 记录日志
-    const logEntry: ExportLogEntry = {
-      timestamp: new Date().toISOString(),
-      success: true,
-      userAgent: browserInfo.userAgent,
-      recordDate: options?.filename?.match(/ashtanga-(.+)\.png/)?.[1],
-      duration: Date.now() - startTime,
-      attempts,
-      browserInfo
-    }
-
-    options?.onLog?.(logEntry)
-
-    return {
-      success: true,
-      dataUrl: result2.dataUrl,
-      method: 'html2canvas',
-      duration: Date.now() - startTime
-    }
-  }
-
-  // 第三层：两种方法都失败，记录详细日志
   const logEntry: ExportLogEntry = {
     timestamp: new Date().toISOString(),
-    success: false,
+    success: result.success,
     userAgent: browserInfo.userAgent,
     recordDate: options?.filename?.match(/ashtanga-(.+)\.png/)?.[1],
     duration: Date.now() - startTime,
-    attempts,
+    attempts: [{
+      method: 'modern-screenshot',
+      success: result.success,
+      error: result.error,
+      duration: result.duration
+    }],
     browserInfo
   }
 
   options?.onLog?.(logEntry)
 
+  if (result.success && result.dataUrl) {
+    downloadImage(result.dataUrl, options?.filename || 'ashtanga-practice.png')
+    return { success: true, dataUrl: result.dataUrl, method: 'modern-screenshot', duration: Date.now() - startTime }
+  }
+
   return {
     success: false,
     method: 'failed',
-    error: result1.error || result2.error || '未知错误',
+    error: result.error || '未知错误',
     duration: Date.now() - startTime
   }
 }
 
-// 下载图片辅助函数
 function downloadImage(dataUrl: string, filename: string) {
   const link = document.createElement('a')
   link.download = filename
@@ -261,7 +148,7 @@ function downloadImage(dataUrl: string, filename: string) {
 }
 
 // 格式化错误信息给用户
-export function formatErrorForUser(result: ScreenshotResult, userAgent: string): string {
+export function formatErrorForUser(_result: ScreenshotResult): string {
   const browserInfo = detectBrowserCapabilities()
 
   if (browserInfo.isWeChat) {
@@ -272,6 +159,5 @@ export function formatErrorForUser(result: ScreenshotResult, userAgent: string):
     return '夸克浏览器暂不支持此功能\n建议使用系统截图或更换浏览器'
   }
 
-  // 通用提示
   return '导出失败，请重试\n如持续失败，请使用系统截图功能'
 }

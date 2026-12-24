@@ -1,12 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/supabase'
 import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
+import { normalizeAuthEmail } from '@/lib/auth-email'
 
-// 创建 Service Role 客户端（用于查询用户列表）
-const supabaseServiceRole = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+// Service Role 客户端延迟初始化
+// 当前项目尚未为 verification_codes 生成 Database 类型，服务端管理客户端
+// 在 Supabase 2.90+ 会把该表的 insert 推断成 never；这里把边界收敛在本文件。
+let supabaseServiceRole: any = null
+
+function getServiceRoleClient() {
+  if (!supabaseServiceRole) {
+    supabaseServiceRole = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    )
+  }
+  return supabaseServiceRole
+}
 
 // 生成6位随机验证码
 function generateVerificationCode(): string {
@@ -30,6 +40,9 @@ async function sendVerificationEmail(email: string, code: string, type: string) 
   }
 
   // 根据类型确定邮件主题
+  const actionLabel = type === 'email_verification'
+    ? '验证邮箱'
+    : '重置密码'
   const subject = type === 'email_verification'
     ? '【熬汤日记】验证您的邮箱'
     : '【熬汤日记】重置密码验证码'
@@ -120,7 +133,7 @@ async function sendVerificationEmail(email: string, code: string, type: string) 
 
           <div class="content">
             <p style="font-size: 16px; font-family: Georgia, 'Times New Roman', Times, serif !important;">
-              您好，您正在${type === 'email_verification' ? '验证邮箱' : '重置密码'}，验证码如下：
+              您好，您正在${actionLabel}，验证码如下：
             </p>
           </div>
 
@@ -154,24 +167,40 @@ async function sendVerificationEmail(email: string, code: string, type: string) 
       to: email,
       subject: subject,
       html: html,
+      text: `熬汤日记\n\n您正在${actionLabel}。\n验证码：${code}\n有效期：5分钟。\n\n如果这不是您的操作，请忽略此邮件。`,
     }),
   })
 
-  if (!response.ok) {
-    const error = await response.text()
-    console.error('Resend API 错误:', error)
-    throw new Error('邮件发送失败')
+  const responseText = await response.text()
+  let responseBody: { id?: string } = {}
+  try {
+    responseBody = responseText ? JSON.parse(responseText) : {}
+  } catch {
+    responseBody = {}
   }
 
-  const data = await response.json()
-  console.log('邮件发送成功:', data)
-  return data
+  if (!response.ok) {
+    console.error('[VerificationEmail] Resend rejected request', {
+      status: response.status,
+      recipientDomain: email.split('@')[1] || 'unknown',
+      response: responseText.slice(0, 500),
+    })
+    throw new Error(`邮件服务拒绝发送（Resend ${response.status}）`)
+  }
+
+  console.info('[VerificationEmail] Resend accepted request', {
+    deliveryId: responseBody.id || null,
+    recipientDomain: email.split('@')[1] || 'unknown',
+  })
+  return responseBody
 }
 
 // 发送验证码
 export async function POST(request: NextRequest) {
   try {
-    const { email, type = 'reset_password' } = await request.json()
+    const { email: rawEmail, type = 'reset_password' } = await request.json()
+    const email = normalizeAuthEmail(rawEmail)
+    const supportedTypes = ['email_verification', 'reset_password']
 
     if (!email) {
       return NextResponse.json(
@@ -180,37 +209,59 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (!supportedTypes.includes(type)) {
+      return NextResponse.json(
+        { error: '不支持的验证码类型' },
+        { status: 400 }
+      )
+    }
+
     // 验证邮箱格式
     if (!isValidEmail(email)) {
-      console.log('⚠️ 邮箱格式不正确:', email)
       return NextResponse.json(
         { error: '邮箱格式不正确' },
         { status: 400 }
       )
     }
 
+    // ⭐ 60s 限频：查询该邮箱最近一条验证码，未过 60s 则拒绝
+    const sixtySecondsAgo = new Date(Date.now() - 60 * 1000).toISOString()
+    // 验证码是服务端认证数据，统一使用 Service Role 访问。
+    // 不能依赖匿名客户端的 RLS 策略，否则线上策略变化时会在发信前直接 500。
+    const database = getServiceRoleClient()
+    const { data: recentCode, error: recentError } = await database
+      .from('verification_codes')
+      .select('id, created_at')
+      .eq('email', email)
+      .gte('created_at', sixtySecondsAgo)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (recentError) {
+      // 限频查询失败不阻塞请求（fail-open 策略，避免误伤用户）
+    } else if (recentCode) {
+      return NextResponse.json(
+        { error: '请求过于频繁，请 60 秒后再试' },
+        { status: 429 }
+      )
+    }
+
     // 生成6位验证码
     const code = generateVerificationCode()
+    const verificationId = randomUUID()
     // 使用 UTC 时间，避免时区问题
     const now = new Date()
     const expiresAt = new Date(now.getTime() + 5 * 60 * 1000).toISOString()
 
-    console.log('========== 发送验证码 ==========')
-    console.log('邮箱:', email)
-    console.log('验证码:', code)
-    console.log('类型:', type)
-    console.log('生成时间(ISO):', now.toISOString())
-    console.log('过期时间(ISO):', expiresAt)
-
-    // 检查邮箱是否已注册（仅在 email_verification 类型时检查）
+    // 注册时要求邮箱未占用。
     if (type === 'email_verification') {
-      const { data: existingUser, error: userCheckError } = await supabaseServiceRole
+      const { data: existingUser, error: userCheckError } = await database
         .auth
         .admin
-        .listUsers()
+        .listUsers({ page: 1, perPage: 1000 })
 
       if (userCheckError) {
-        console.error('查询用户列表失败:', userCheckError)
         return NextResponse.json(
           { error: '查询失败，请重试' },
           { status: 500 }
@@ -218,11 +269,10 @@ export async function POST(request: NextRequest) {
       }
 
       const userEmailExists = existingUser.users.some(
-        (user) => user.email?.toLowerCase() === email.toLowerCase()
+        (user: any) => user.email?.toLowerCase() === email.toLowerCase()
       )
 
       if (userEmailExists) {
-        console.log('⚠️ 邮箱已注册:', email)
         return NextResponse.json(
           { error: '该邮箱已注册，请直接登录' },
           { status: 400 }
@@ -231,44 +281,53 @@ export async function POST(request: NextRequest) {
     }
 
     // 保存到数据库
-    const { error: dbError } = await supabase
+    const { error: dbError } = await database
       .from('verification_codes')
       .insert({
+        id: verificationId,
         email,
         code,
-        type, // 'reset_password' 或 'email_verification'
+        type,
         expires_at: expiresAt,
       })
 
     if (dbError) {
-      console.error('保存验证码失败:', dbError)
       return NextResponse.json(
         { error: '发送失败，请重试' },
         { status: 500 }
       )
     }
 
-    console.log('✅ 验证码已保存到数据库')
-
     // 发送邮件（使用 Resend）
     try {
-      await sendVerificationEmail(email, code, type)
-      console.log('✅ 验证码邮件已发送到:', email)
-    } catch (emailError: any) {
-      console.error('发送邮件失败:', emailError)
-      // 邮件发送失败，但验证码已保存，可以重试
+      const delivery = await sendVerificationEmail(email, code, type)
+      return NextResponse.json({
+        success: true,
+        message: '验证码邮件已提交，请检查收件箱和垃圾邮件',
+        delivery_id: delivery.id || null,
+      })
+    } catch (error) {
+      // 发送失败时删除本次验证码，避免失败请求触发 60 秒限频。
+      try {
+        await database
+          .from('verification_codes')
+          .delete()
+          .eq('id', verificationId)
+      } catch (cleanupError) {
+        console.error('[VerificationEmail] Failed to remove unsent code', cleanupError)
+      }
+
+      const message = error instanceof Error ? error.message : '邮件发送失败，请重试'
       return NextResponse.json(
-        { error: '邮件发送失败，请重试' },
-        { status: 500 }
+        { error: message },
+        { status: 502 }
       )
     }
 
-    return NextResponse.json({
-      success: true,
-      message: '验证码已发送',
+  } catch (error) {
+    console.error('[VerificationEmail] Unexpected send-code failure', {
+      message: error instanceof Error ? error.message : String(error),
     })
-  } catch (error: any) {
-    console.error('发送验证码失败:', error)
     return NextResponse.json(
       { error: '发送失败，请重试' },
       { status: 500 }
