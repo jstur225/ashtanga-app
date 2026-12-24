@@ -28,6 +28,7 @@ import { collectPracticeDebugLog, type PracticeExportLog } from '@/lib/practice-
 import { hasOpenPracticeOverlay, PracticeNavigation, type PracticeTab } from '@/components/practice/PracticeNavigation'
 import { DynamicTabShell } from '@/components/practice/DynamicTabWrapper'
 import { PracticeDashboard } from '@/components/practice/PracticeDashboard'
+import { AnnualReportEntry } from '@/components/annual/AnnualReportEntry'
 import { PracticeSessionView } from '@/components/practice/PracticeSessionView'
 import { PracticeModalHost } from '@/components/practice/PracticeModalHost'
 import {
@@ -893,6 +894,17 @@ export default function AshtangaTracker() {
       {activeTab === 'practice' && (
         <motion.div key="practice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
         <PracticeDashboard
+          annualReview={
+            <AnnualReportEntry
+              featuredYear={2026}
+              loading={authLoading || (!!user && syncStatus === 'syncing')}
+              user={user}
+              profileOwner={userProfile.user_id}
+              records={practiceHistory}
+              options={practiceOptions}
+              isPro={!!membership?.is_active}
+            />
+          }
           practiceOptions={practiceOptions}
           selectedOption={selectedOption}
           lockedOptionIds={lockedOptionIds}
@@ -958,6 +970,7 @@ export default function AshtangaTracker() {
       {activeTab === 'stats' && (
         <motion.div key="stats" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
         <StatsTab
+          reportLoading={authLoading || (!!user && syncStatus === 'syncing')}
           practiceHistory={practiceHistory}
           practiceOptions={practiceOptions}
           profile={userProfile}
