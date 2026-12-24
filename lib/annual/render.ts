@@ -323,7 +323,11 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
           590,
         )
       } else {
-        big(months.filter(Boolean).length, '个月有练习记录', 610)
+        // The calendar panel starts at y=502, higher than on the other cards.
+        const activeMonths = months.filter(Boolean).length
+        const width = activeMonths < 10 ? 74 : 148
+        num(activeMonths, 84 + width / 2, 414, 148, width)
+        text('个月有练习记录。', 94 + width, 439, 42, 390)
       }
       const single = months
         .map((n, i) => (dayKey(year, i + 1, daysInMonth(year, i + 1)) <= r.cutoff ? n : 0))
