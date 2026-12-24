@@ -1,15 +1,23 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react'
 import { navigationGlass, selectedPracticeGlass } from '@/components/practice/glass-styles'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { buildReport, labels, localDate, pad, type Card, type Entry, type Report } from '@/lib/annual/report'
+import {
+  ANNUAL_REVIEW_YEAR as year,
+  buildReport,
+  labels,
+  localDate,
+  pad,
+  type Card,
+  type Entry,
+  type Report,
+} from '@/lib/annual/report'
 import { readYear } from '@/lib/annual/source'
 import { getEffectiveOptionColor } from '@/lib/sync-utils'
 
 type Props = {
-  initialYear?: number
   owner?: string
   records: Entry[]
   options: { label: string; color_level?: number }[]
@@ -51,10 +59,8 @@ function Generating({ done = 0, total }: { done?: number; total?: number }) {
   )
 }
 
-export default function AnnualReport({ owner, records, options, isPro, initialYear, onClose }: Props) {
+export default function AnnualReport({ owner, records, options, isPro, onClose }: Props) {
   const today = localDate()
-  const latest = Number(today.slice(0, 4))
-  const [year, setYear] = useState(initialYear ?? latest)
   const [attempt, retry] = useState(0)
   const [data, setData] = useState<{ report: Report | null; renderCard: Renderer } | { error: true }>()
   const [busy, setBusy] = useState(false)
@@ -79,7 +85,7 @@ export default function AnnualReport({ owner, records, options, isPro, initialYe
       if (!signal.aborted) setData({ error: true })
     })
     return () => controller.abort()
-  }, [owner, year, attempt, today])
+  }, [owner, attempt, today])
   return (
     <Dialog
       open
@@ -92,30 +98,7 @@ export default function AnnualReport({ owner, records, options, isPro, initialYe
         className="z-[120] flex h-[100dvh] w-full max-w-full flex-col gap-3 overflow-auto rounded-none border-0 bg-[#e8dcc6] bg-[url('/annual/paper.webp')] bg-cover bg-center px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] font-serif text-[#2a4b3c] sm:h-[94dvh] sm:max-w-[520px] sm:rounded-3xl"
       >
         <div className="relative flex min-h-11 items-center justify-center">
-          <div className="relative inline-flex min-h-11 items-center gap-1 rounded focus-within:outline-offset-2 has-[:focus-visible]:outline">
-            <DialogTitle className="text-lg font-normal tracking-wide">{year}年度回顾</DialogTitle>
-            {initialYear === undefined && (
-              <>
-                <ChevronDown size={15} aria-hidden />
-                <select
-                  aria-label="切换年份"
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  value={year}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setData(undefined)
-                    setYear(Number(e.target.value))
-                  }}
-                >
-                  {Array.from({ length: latest - 1899 }, (_, i) => (
-                    <option key={i} value={latest - i}>
-                      {latest - i}年
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-          </div>
+          <DialogTitle className="text-lg font-normal tracking-wide">{year}年度回顾</DialogTitle>
           <button
             aria-label="关闭年度回顾"
             className="absolute right-0 grid size-11 place-items-center"
@@ -136,7 +119,7 @@ export default function AnnualReport({ owner, records, options, isPro, initialYe
             </button>
           </div>
         ) : data.report ? (
-          <Book key={year} report={data.report} renderCard={data.renderCard} busy={busy} setBusy={setBusy} />
+          <Book report={data.report} renderCard={data.renderCard} busy={busy} setBusy={setBusy} />
         ) : (
           <p className="m-auto text-lg">{year} 年还没有练习记录</p>
         )}
@@ -219,7 +202,7 @@ function Book({
   }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.altKey || e.metaKey || e.ctrlKey || e.target instanceof HTMLSelectElement) return
+      if (e.altKey || e.metaKey || e.ctrlKey) return
       if (e.key === 'ArrowRight') move(1)
       if (e.key === 'ArrowLeft') move(-1)
     }

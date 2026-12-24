@@ -6,7 +6,7 @@ import { renderCard } from '@/lib/annual/render'
 
 vi.mock('@/lib/annual/render', () => ({ renderCard: vi.fn() }))
 
-const records = ['2024-01-01', '2024-01-02'].map((date) => ({
+const records = ['2026-01-01', '2026-01-02', '2025-12-31', '2027-01-01'].map((date) => ({
   id: date,
   date,
   type: '',
@@ -17,6 +17,8 @@ const props = { records, options: [], isPro: false, onClose: vi.fn() }
 const revoke = vi.fn()
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2027, 0, 15))
   let id = 0
   vi.stubGlobal(
     'URL',
@@ -29,6 +31,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
@@ -40,7 +43,7 @@ async function loadImage(img: HTMLImageElement) {
 
 describe('年度回顾预览', () => {
   it('最后一张解码完成后才出现图片、翻页和两种保存操作，翻页复用成品', async () => {
-    const { unmount } = render(<AnnualReport {...props} initialYear={2024} />)
+    const { unmount } = render(<AnnualReport {...props} />)
     expect(screen.getByText('正在生成年度回顾…')).toBeTruthy()
     expect(screen.queryByRole('combobox')).toBeNull()
     await waitFor(() => expect(document.querySelectorAll('img')).toHaveLength(3))
@@ -73,25 +76,28 @@ describe('年度回顾预览', () => {
   })
   it('图片出错后不展示半套回顾，可重试，单张不重复显示保存全部', async () => {
     vi.mocked(renderCard).mockRejectedValueOnce(Error('failed'))
-    render(<AnnualReport {...props} initialYear={2024} records={records.slice(0, 1)} />)
+    render(<AnnualReport {...props} records={records.slice(0, 1)} />)
     fireEvent.click(await screen.findByText('重新生成'))
-    const img = await screen.findByAltText('2024 每月天数')
+    const img = await screen.findByAltText('2026 每月天数')
     await loadImage(img as HTMLImageElement)
     await screen.findByText('保存本张')
     expect(screen.queryByText('保存全部')).toBeNull()
     expect(screen.queryByLabelText('下一张')).toBeNull()
   })
-  it('常驻入口可换年份，进行中的生成任务随年份切换取消', async () => {
+  it('跨年后仍只统计 2026 年，不显示切年，关闭时取消剩余任务', async () => {
     vi.mocked(renderCard).mockImplementation(() => new Promise(() => {}))
-    render(<AnnualReport {...props} />)
-    await screen.findByText(/年还没有练习记录/)
-    const years = screen.getByLabelText('切换年份')
-    fireEvent.change(years, { target: { value: '2024' } })
+    const { unmount } = render(<AnnualReport {...props} />)
+    expect(screen.getByText('2026年度回顾')).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
     await waitFor(() => expect(renderCard).toHaveBeenCalledTimes(2))
-    const signal = vi.mocked(renderCard).mock.calls[0][2]
-    fireEvent.change(years, { target: { value: '2023' } })
+    const [report, , signal] = vi.mocked(renderCard).mock.calls[0]
+    expect(report.dates).toEqual(['2026-01-01', '2026-01-02'])
+    unmount()
     expect(signal?.aborted).toBe(true)
-    expect(await screen.findByText('2023 年还没有练习记录')).toBeTruthy()
-    expect(screen.queryByText('保存本张')).toBeNull()
+  })
+  it('没有 2026 记录时不回退到其他年份', async () => {
+    render(<AnnualReport {...props} records={records.slice(2)} />)
+    expect(await screen.findByText('2026 年还没有练习记录')).toBeTruthy()
+    expect(renderCard).not.toHaveBeenCalled()
   })
 })

@@ -896,7 +896,7 @@ export default function AshtangaTracker() {
         <PracticeDashboard
           annualReview={
             <AnnualReportEntry
-              featuredYear={2026}
+              featured
               loading={authLoading || (!!user && syncStatus === 'syncing')}
               user={user}
               profileOwner={userProfile.user_id}

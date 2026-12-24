@@ -2,6 +2,8 @@ import type { PracticeRecord } from '@/lib/supabase'
 import { dedupeRecordsById } from '@/lib/sync-utils'
 import { parseRemotePhotos } from '@/lib/sync-mappers'
 
+export const ANNUAL_REVIEW_YEAR = 2026
+
 export type Entry = Pick<PracticeRecord, 'id' | 'date' | 'type' | 'duration' | 'updated_at'> &
   Partial<Omit<PracticeRecord, 'photos' | 'notes'>> & { photos?: unknown }
 

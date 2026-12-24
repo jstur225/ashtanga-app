@@ -164,9 +164,7 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
             : h < 18
               ? '下午' + (h - 12) + '点'
               : '晚上' + (h - 12) + '点'
-  text(year, 998, 105, 39, 100, 'right', ink, gar)
-  line(896, 91, 896, 118, '#a38356')
-  if (r.cutoff !== year + '-12-31') text('截至 ' + dateText(r.cutoff), 866, 104, 24, 245, 'right', soft)
+  text(year + '年', 998, 105, 39, 150, 'right', ink, gar + ',' + song)
   switch (card) {
     case 'jan':
     case 'twice': {
@@ -453,33 +451,37 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
       title('这一天，我想记个「突破」')
       big(n, '次练习', 511)
       text('我标了「突破」。', 87, 616, 44, 465)
-      const cells = n <= 30 ? n : 12,
-        cols = Math.min(cells, Math.ceil(Math.sqrt(cells * 1.5))),
-        rows = Math.ceil(cells / cols)
-      const s = Math.min(79, 431 / cols, 206 / rows)
-      for (let i = 0; i < cells; i++) {
-        const x = 340 + ((i % cols) - (cols - 1) / 2) * s,
-          y = 849 + (Math.floor(i / cols) - (rows - 1) / 2) * s
-        if (n > 30) {
-          num(r.breakthroughs[i], x, y, 37, s - 4)
-          continue
+      if (n > 30) {
+        r.breakthroughs.forEach((count, i) => {
+          const x = 340 + ((i % 4) - 1.5) * 106
+          const y = 765 + Math.floor(i / 4) * 86
+          text(i + 1 + '月', x, y - 21, 24, 88, 'center', soft)
+          num(count, x, y + 14, 37, 90, count ? rust : '#999e91')
+        })
+      } else {
+        const cols = Math.min(n, Math.ceil(Math.sqrt(n * 1.5)))
+        const rows = Math.ceil(n / cols)
+        const s = Math.min(79, 431 / cols, 206 / rows)
+        for (let i = 0; i < n; i++) {
+          const x = 340 + ((i % cols) - (cols - 1) / 2) * s,
+            y = 849 + (Math.floor(i / cols) - (rows - 1) / 2) * s
+          c.save()
+          c.translate(x, y)
+          c.rotate(i * 0.43)
+          for (let k = 0; k < 6; k++) {
+            c.rotate(Math.PI / 3)
+            c.beginPath()
+            c.ellipse(0, -s * 0.18, s * 0.104, s * 0.18, 0, 0, 2 * Math.PI)
+            c.fillStyle = '#b7613bd0'
+            c.fill()
+          }
+          dot(0, 0, s * 0.077, '#fce9c2')
+          c.restore()
         }
-        c.save()
-        c.translate(x, y)
-        c.rotate(i * 0.43)
-        for (let k = 0; k < 6; k++) {
-          c.rotate(Math.PI / 3)
-          c.beginPath()
-          c.ellipse(0, -s * 0.18, s * 0.104, s * 0.18, 0, 0, 2 * Math.PI)
-          c.fillStyle = '#b7613bd0'
-          c.fill()
-        }
-        dot(0, 0, s * 0.077, '#fce9c2')
-        c.restore()
       }
       text(
         n > 30
-          ? '各月标记次数 · 1 至 12 月'
+          ? '每月标记次数'
           : '散落在 ' + r.breakthroughs.filter(Boolean).length + ' 个月里。',
         340,
         1014,
