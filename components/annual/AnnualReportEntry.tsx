@@ -1,11 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import dynamic from "next/dynamic"
+import AnnualReport from "./AnnualReport"
 import { BookOpen, ChevronRight } from "lucide-react"
 import type { PracticeOption, PracticeRecord } from "@/hooks/usePracticeData"
-
-const AnnualReport = dynamic(() => import("@/components/annual/AnnualReport"), { ssr: false })
 
 type Props = {
   records: PracticeRecord[]

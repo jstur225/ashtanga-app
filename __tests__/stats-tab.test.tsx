@@ -89,7 +89,7 @@ describe("StatsTab", () => {
     vi.mocked(readYear).mockImplementationOnce(() => new Promise(() => {}))
     rerender(<StatsTab {...props} />)
     fireEvent.click(screen.getByText("年度手账"))
-    await screen.findByText(/正在整理这一年的练习/)
+    await screen.findByText(/正在生成年度回顾/)
     const [owner, , signal] = vi.mocked(readYear).mock.calls.at(-1)!
     expect(owner).toBe("account-a")
     rerender(<StatsTab {...props} user={{ id: "account-b" }} />)

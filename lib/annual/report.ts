@@ -258,13 +258,3 @@ export function buildReport(
   }
 }
 export type Report = NonNullable<ReturnType<typeof buildReport>>
-export function saveChoices(n: number) {
-  return { current: n > 0, multiple: n > 1, nine: n > 9 }
-}
-export function recommended(cards: Card[]) {
-  if (cards.length <= 9) return cards
-  const center = cards.includes('annual') ? 'annual' : 'year'
-  const others: Card[] = cards.filter((c) => c !== 'annual' && c !== 'year').slice(0, 8)
-  others.splice(4, 0, center)
-  return others
-}

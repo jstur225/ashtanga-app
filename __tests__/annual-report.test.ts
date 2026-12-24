@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildReport, daysInMonth, duration, recommended, saveChoices, type Entry } from '@/lib/annual/report'
+import { buildReport, daysInMonth, duration, type Entry } from '@/lib/annual/report'
 import { collectYear } from '@/lib/annual/source'
 
 function row(date: string, fields: Partial<Entry> = {}): Entry {
@@ -102,7 +102,7 @@ describe('年度手账', () => {
     expect(year(entries)?.course?.label).toBe('')
     expect(JSON.stringify(year(entries))).not.toContain('PRIVATE')
   })
-  it('全部有内容时保留十二张，推荐九张居中放全年视图，不补位', () => {
+  it('全部有内容时保留十二张，全年总览和月历分别出图', () => {
     const entries = ['01-05', '01-12', '01-13', '02-02'].map((d, i) => {
       const date = '2026-' + d
       return row(date, { duration: 60 + i, start_time: localTime(date), breakthrough: '标记' })
@@ -112,12 +112,9 @@ describe('年度手账', () => {
     const cards = year(entries)!.cards
     expect(cards).toHaveLength(12)
     expect(cards).toContain('year')
-    expect(new Set(recommended(cards)).size).toBe(9)
-    expect(recommended(cards)[4]).toBe('annual')
+    expect(cards).toContain('annual')
+    expect(new Set(cards).size).toBe(12)
     expect(year([...entries, { ...entries[0], id: 'extra' }])?.cards).toHaveLength(12)
-  })
-  it.each([0, 1, 2, 8, 9, 10, 11, 12])('按 %i 张图设置保存选项', (n) => {
-    expect(saveChoices(n)).toEqual({ current: n >= 1, multiple: n >= 2, nine: n >= 10 })
   })
 })
 

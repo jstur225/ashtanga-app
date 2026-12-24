@@ -22,7 +22,7 @@ async function image(src: string) {
 }
 
 // Plates contain only the shared artwork and signature. All practice data stays on this canvas.
-export async function renderCard(report: Report, card: Card): Promise<Blob> {
+export async function renderCard(report: Report, card: Card, signal?: AbortSignal): Promise<Blob> {
   const plate = card === 'twice' ? 'jan' : card
   const [background, moons] = await Promise.all([
     image('/annual/' + plate + '.webp'),
@@ -31,6 +31,7 @@ export async function renderCard(report: Report, card: Card): Promise<Blob> {
       : null,
     document.fonts.load('36px "Ashtanga Serif"', '我的练习日历').catch(() => null),
   ])
+  if (signal?.aborted) throw new Error('年度回顾已关闭')
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1440
