@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react'
+import { sharePrimary, shareSecondary } from '@/components/share-button-styles'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { buildReport, labels, localDate, pad, type Card, type Entry, type Report } from '@/lib/annual/report'
 import { readYear } from '@/lib/annual/source'
@@ -20,24 +21,24 @@ type Picker = () => Promise<Folder>
 type Page = { card: Card; url: string; blob: Blob }
 type Renderer = typeof import('@/lib/annual/render').renderCard
 
-const action = 'min-h-11 rounded-full px-6 text-sm disabled:opacity-45'
-const primary = action + ' bg-[#2a4b3c] text-white'
-const quiet = action + ' bg-[#e8ede7] text-[#2a4b3c]'
+const retryButton = sharePrimary + ' mx-auto px-6'
+const pageArrow =
+  'flex size-7 items-center justify-center rounded-full green-gradient-deep border border-white/20 shadow-[0_2px_6px_rgba(45,90,39,0.2)] text-white transition-transform group-active:scale-95'
 
 function Generating({ done = 0, total }: { done?: number; total?: number }) {
   return (
     <div role="status" className="m-auto flex flex-col items-center gap-4 text-sm">
-      <Loader2 aria-hidden className="animate-spin text-[#55735a]" size={26} strokeWidth={1.5} />
+      <Loader2 aria-hidden className="animate-spin text-primary" size={26} strokeWidth={1.5} />
       <p>正在生成年度回顾…</p>
       {total && (
         <div className="w-40 text-center">
-          <div className="h-1 overflow-hidden rounded-full bg-[#dfe6db]">
+          <div className="h-1 overflow-hidden rounded-full bg-primary/15">
             <div
-              className="h-full rounded-full bg-[#527452] transition-[width]"
+              className="h-full rounded-full green-gradient-deep transition-[width]"
               style={{ width: (100 * done) / total + '%' }}
             />
           </div>
-          <p className="mt-2 text-xs tabular-nums text-[#56705c]">
+          <p className="mt-2 text-xs tabular-nums text-primary">
             {done} / {total}
           </p>
         </div>
@@ -84,7 +85,7 @@ export default function AnnualReport({ owner, records, options, isPro, initialYe
     >
       <DialogContent
         showCloseButton={false}
-        className="z-[120] flex h-[100dvh] w-full max-w-full flex-col gap-3 overflow-auto rounded-none border-0 bg-[#faf8f2] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] font-serif text-[#2a4b3c] sm:h-[94dvh] sm:max-w-[520px] sm:rounded-3xl"
+        className="z-[120] flex h-[100dvh] w-full max-w-full flex-col gap-3 overflow-auto rounded-none border-0 bg-[#e8dcc6] bg-[url('/annual/paper.webp')] bg-cover bg-center px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] font-serif text-[#2a4b3c] sm:h-[94dvh] sm:max-w-[520px] sm:rounded-3xl"
       >
         <div className="relative flex min-h-11 items-center justify-center">
           <div className="relative inline-flex min-h-11 items-center gap-1 rounded focus-within:outline-offset-2 has-[:focus-visible]:outline">
@@ -126,7 +127,7 @@ export default function AnnualReport({ owner, records, options, isPro, initialYe
         ) : 'error' in data ? (
           <div className="m-auto space-y-4 text-center" role="alert">
             <p>没能载入年度回顾，请检查网络后重试。</p>
-            <button className={quiet} onClick={() => retry((a) => a + 1)}>
+            <button className={retryButton} onClick={() => retry((a) => a + 1)}>
               重新读取
             </button>
           </div>
@@ -279,7 +280,7 @@ function Book({
       <div role="alert" className="m-auto space-y-4 text-center">
         <p>图片生成失败，请重试。</p>
         <button
-          className={quiet}
+          className={retryButton}
           onClick={() => {
             setPages([])
             setDecoded(new Set())
@@ -328,10 +329,12 @@ function Book({
               <button
                 disabled={!index || busy}
                 aria-label="上一张"
-                className="grid size-11 place-items-center disabled:opacity-20"
+                className="group grid size-11 place-items-center disabled:opacity-35"
                 onClick={() => move(-1)}
               >
-                <ChevronLeft size={21} />
+                <span className={pageArrow}>
+                  <ChevronLeft size={14} />
+                </span>
               </button>
               <span aria-live="polite" className="min-w-32 text-center text-sm tabular-nums">
                 {labels[cards[index]]}　{index + 1} / {cards.length}
@@ -339,10 +342,12 @@ function Book({
               <button
                 disabled={index === cards.length - 1 || busy}
                 aria-label="下一张"
-                className="grid size-11 place-items-center disabled:opacity-20"
+                className="group grid size-11 place-items-center disabled:opacity-35"
                 onClick={() => move(1)}
               >
-                <ChevronRight size={21} />
+                <span className={pageArrow}>
+                  <ChevronRight size={14} />
+                </span>
               </button>
             </div>
           )}
@@ -351,12 +356,18 @@ function Book({
               {message}
             </p>
           )}
-          <div className="mx-auto flex w-full max-w-sm justify-center gap-3">
-            <button disabled={busy} className={primary + ' flex-1'} onClick={() => save(false)}>
+          <div className="mx-auto flex w-full max-w-sm justify-center gap-3 [&>button:disabled]:opacity-50">
+            <button
+              disabled={busy}
+              className={cards.length > 1 ? shareSecondary : sharePrimary}
+              onClick={() => save(false)}
+            >
+              {cards.length === 1 && <Download size={16} aria-hidden />}
               保存本张
             </button>
             {cards.length > 1 && (
-              <button disabled={busy} className={quiet + ' flex-1'} onClick={() => save(true)}>
+              <button disabled={busy} className={sharePrimary} onClick={() => save(true)}>
+                <Download size={16} aria-hidden />
                 保存全部
               </button>
             )}

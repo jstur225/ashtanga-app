@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Share2, User } from 'lucide-react'
+import { sharePrimary, shareSecondary } from './share-button-styles'
 import { toast } from 'sonner'
 import type { PracticeRecord, UserProfile } from '@/hooks/usePracticeData'
 import { captureWithFallback, formatErrorForUser } from '@/lib/screenshot'
@@ -193,7 +194,7 @@ export function MonthlyStatsShareModal({
                     e.preventDefault()
                     onClose()
                   }}
-                  className="flex-1 py-3 rounded-full bg-secondary text-foreground font-serif transition-all hover:bg-secondary/80 active:scale-[0.98]"
+                  className={shareSecondary}
                 >
                   返回
                 </button>
@@ -204,7 +205,7 @@ export function MonthlyStatsShareModal({
                     e.preventDefault()
                     handleExportImage()
                   }}
-                  className="flex-1 py-3 rounded-full green-gradient backdrop-blur-md border border-white/20 shadow-[0_4px_16px_rgba(45,90,39,0.25)] text-white font-serif transition-all hover:opacity-90 active:scale-[0.98] flex items-center justify-center gap-2"
+                  className={sharePrimary}
                 >
                   <Share2 className="w-4 h-4" />
                   保存图片
