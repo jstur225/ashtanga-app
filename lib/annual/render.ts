@@ -208,29 +208,38 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
       if (ref && ref % 60 === 0 && r.seconds >= ref * 2) {
         const remainder = r.seconds % ref
         note(
-          '按开年那次 ' + ref / 60 + ' 分钟算，',
+          (monthOf(first) === 0 ? '按开年那次 ' : '按今年第一练的 ') + ref / 60 + ' 分钟算，',
           '够练 ' +
             Math.floor(r.seconds / ref) +
             ' 回' +
             (remainder ? '，还多 ' + (remainder < 120 ? remainder + ' 秒' : duration(remainder)) : '') +
             '。',
         )
-      } else note('每次铺开垫子的时间，都加在了这里。')
+      } else if (r.timed.length < count) note('把记下来的时间，一次次加在一起。')
+      else note('每次铺开垫子的时间，都加在了这里。')
       break
     }
     case 'course': {
       const course = r.course!
-      title('今天练什么？', 580)
-      text(course.label ? '又是「' + course.label + '」。' : '又是熟悉的那门课。', 88, 391, 55, 588)
-      text(course.total + ' 次有课名的练习里，选了', 88, 515, 37, 540)
+      if (course.total < count) {
+        title(course.label ? '又见「' + course.label + '」' : '又见同一门课', 610)
+        text(count + ' 次练习里，' + course.total + ' 次记了课名。', 88, 391, 41, 565)
+        text('其中，这门课出现了', 88, 505, 37, 540)
+      } else {
+        title('今天练什么？', 580)
+        text(course.label ? '又是「' + course.label + '」。' : '又是熟悉的那门课。', 88, 391, 55, 588)
+        text(count + ' 次练习里，选了', 88, 505, 37, 540)
+      }
       num(course.dates.length, 170, 606, 119, 165)
       text('次', 270, 617, 42, 88)
       pearl(124, 750, 11)
       text(course.label || '这门课', 154, 750, 30, 180)
-      dot(383, 750, 8)
-      text('其他练习', 409, 750, 30, 240)
-      const max = Math.max(...course.allMonths)
-      course.allMonths.forEach((v, i) => {
+      if (course.total > course.dates.length) {
+        dot(383, 750, 8)
+        text('其他课程', 409, 750, 30, 240)
+      }
+      const max = Math.max(...course.namedMonths)
+      course.namedMonths.forEach((v, i) => {
         const x = 135 + i * 73.5
         if (max <= 15) {
           const step = Math.min(22, 175 / max)
@@ -243,11 +252,14 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
         num(pad(i + 1), x, 1017, 31, 60)
       })
       const covered = course.months.filter(Boolean).length
-      note(
-        covered > 1 && covered === months.filter(Boolean).length
-          ? '有练习记录的 ' + covered + ' 个月，月月都能翻到它。'
-          : '日历上，有 ' + new Set(course.dates).size + ' 天记着这门课。',
-      )
+      if (course.total < count) {
+        note(
+          '翻到 ' + dateText(course.dates[0]) + '，再翻到 ' + dateText(course.dates.at(-1)!) + '，',
+          '两页上，写着同一个课名。',
+        )
+      } else if (covered > 1 && covered === months.filter(Boolean).length) {
+        note('有练习记录的 ' + covered + ' 个月，月月都能翻到它。')
+      } else note('日历上，有 ' + new Set(course.dates).size + ' 天记着这门课。')
       break
     }
     case 'weekday': {

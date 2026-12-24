@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import {
   ANNUAL_REVIEW_YEAR as year,
   buildReport,
-  labels,
+  cardLabel,
   localDate,
   pad,
   type Card,
@@ -145,7 +145,7 @@ function Book({
   const [decoded, setDecoded] = useState<Set<Card>>(() => new Set())
   const [message, say] = useState('')
   const [failed, setFailed] = useState(false)
-  const touch = useRef([0, 0])
+  const touch = useRef<{ x: number; y: number } | null>(null)
   const live = useRef(false)
   const ready = !failed && decoded.size === cards.length
 
@@ -223,6 +223,10 @@ function Book({
           folder = await picker.call(window)
         } catch (e) {
           if ((e as Error).name === 'AbortError') return
+          if ((e as Error).name === 'NotAllowedError') {
+            if (live.current) say('没有写入权限，请换个文件夹')
+            return
+          }
         }
       }
       const missing: number[] = []
@@ -230,7 +234,7 @@ function Book({
         if (!live.current) return
         if (all) say('正在保存 ' + (j + 1) + ' / ' + items.length)
         const n = all ? j + 1 : index + 1
-        const base = '熬汤日记-' + year + '-' + pad(n) + '-' + labels[item.card]
+        const base = '熬汤日记-' + year + '-' + pad(n) + '-' + cardLabel(report, item.card)
         try {
           if (folder) {
             const file = await folder.getFileHandle(base + '-' + Date.now() + '.png', { create: true })
@@ -255,8 +259,7 @@ function Book({
         setIndex(missing[0] - 1)
         say('第 ' + missing.join('、') + ' 张未保存，请重试')
       } else if (folder) say('已保存 ' + items.length + ' 张')
-      else
-        say(all ? '已请求下载 ' + items.length + ' 张，请允许多文件下载。' : '已请求下载，也可长按图片保存。')
+      else say(all ? '已请求下载 ' + items.length + ' 张，请核对数量' : '已请求下载，也可长按图片保存')
     } finally {
       if (live.current) setBusy(false)
     }
@@ -283,14 +286,21 @@ function Book({
     <>
       {!ready && <Generating done={decoded.size} total={cards.length} />}
       <div
-        className={ready ? 'flex min-h-[180px] flex-1 items-center justify-center' : 'hidden'}
+        className={ready ? 'flex min-h-[180px] flex-1 touch-pan-y items-center justify-center' : 'hidden'}
         onTouchStart={(e) => {
-          touch.current = [e.touches[0].clientX, e.touches[0].clientY]
+          const t = e.touches[0]
+          touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null
+        }}
+        onTouchCancel={() => {
+          touch.current = null
         }}
         onTouchEnd={(e) => {
-          const t = e.changedTouches[0],
-            dx = t.clientX - touch.current[0]
-          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(t.clientY - touch.current[1]))
+          const start = touch.current
+          touch.current = null
+          if (!start || e.touches.length) return
+          const t = e.changedTouches[0]
+          const dx = t.clientX - start.x
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(t.clientY - start.y))
             move(dx < 0 ? 1 : -1)
         }}
       >
@@ -303,7 +313,7 @@ function Book({
             decoding="async"
             onLoad={(e) => onLoaded(e.currentTarget, card)}
             onError={() => setFailed(true)}
-            alt={year + ' ' + labels[card]}
+            alt={year + ' ' + cardLabel(report, card)}
             className="aspect-[3/4] max-h-full max-w-full rounded-lg object-contain shadow-md"
             style={{ WebkitTouchCallout: 'default' }}
           />
@@ -311,25 +321,30 @@ function Book({
       </div>
       {ready && (
         <>
-          {cards.length > 1 && (
-            <div className="flex items-center justify-center gap-4">
+          {cards.length > 1 ? (
+            <div className="flex min-h-11 items-center justify-center gap-1">
               <button
                 disabled={!index || busy}
                 aria-label="上一张"
-                className="group grid size-11 place-items-center disabled:opacity-35"
+                className="group grid size-11 shrink-0 place-items-center disabled:opacity-35"
                 onClick={() => move(-1)}
               >
                 <span className={pageArrow}>
                   <ChevronLeft size={17} />
                 </span>
               </button>
-              <span aria-live="polite" className="min-w-32 text-center text-sm tabular-nums">
-                {labels[cards[index]]}　{index + 1} / {cards.length}
-              </span>
+              <div className="w-48 min-w-0 text-center text-sm tabular-nums">
+                <span aria-live="polite">
+                  {cardLabel(report, cards[index])}　{index + 1} / {cards.length}
+                </span>
+                <p role="status" className="text-xs text-stone-600">
+                  {message}
+                </p>
+              </div>
               <button
                 disabled={index === cards.length - 1 || busy}
                 aria-label="下一张"
-                className="group grid size-11 place-items-center disabled:opacity-35"
+                className="group grid size-11 shrink-0 place-items-center disabled:opacity-35"
                 onClick={() => move(1)}
               >
                 <span className={pageArrow}>
@@ -337,9 +352,8 @@ function Book({
                 </span>
               </button>
             </div>
-          )}
-          {message && (
-            <p role="status" className="text-center text-xs text-stone-600">
+          ) : (
+            <p role="status" className="min-h-4 text-center text-xs text-stone-600">
               {message}
             </p>
           )}

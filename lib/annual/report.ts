@@ -159,6 +159,7 @@ export function buildReport(
   const dayCounts: Record<string, number> = {},
     colors: Record<string, number> = {}
   const courses = new Map<string, string[]>()
+  const namedMonths = Array<number>(12).fill(0)
   const timed: { date: string; seconds: number; course: string; hour: number | null }[] = []
   const starts: { date: string; hour: number; course: string }[] = []
   const breakthroughs: string[] = [],
@@ -173,6 +174,7 @@ export function buildReport(
     const level = [1, 2, 3, 4].includes(rawLevel) ? rawLevel : 3
     colors[date] = Math.max(colors[date] || 0, level)
     if (name) {
+      namedMonths[byMonth(date)]++
       const group = courses.get(name) ?? []
       group.push(date)
       courses.set(name, group)
@@ -191,11 +193,9 @@ export function buildReport(
           label: safeCourse(name),
           dates: occurrences,
           months: tally(occurrences.map(byMonth), 12),
-          allMonths: tally(
-            rows.map((r) => byMonth(r.date)),
-            12,
-          ),
-          total: byCourse.reduce((n, [, all]) => n + all.length, 0),
+          // Missing names are unknown, not evidence of a different class.
+          namedMonths,
+          total: namedMonths.reduce((sum, n) => sum + n, 0),
         }
       : null
   const topHour = peak(
@@ -260,3 +260,8 @@ export function buildReport(
   }
 }
 export type Report = NonNullable<ReturnType<typeof buildReport>>
+
+export function cardLabel(report: Report, card: Card) {
+  if (card === 'course' && report.course && report.course.total < report.count) return '练过的课'
+  return labels[card]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildReport, daysInMonth, duration, type Entry } from '@/lib/annual/report'
+import { buildReport, cardLabel, daysInMonth, duration, type Entry } from '@/lib/annual/report'
 import { collectYear } from '@/lib/annual/source'
 
 function row(date: string, fields: Partial<Entry> = {}): Entry {
@@ -61,10 +61,41 @@ describe('年度手账', () => {
     expect([r.count, r.dates.length, r.timed.length, r.starts, r.colors[date]]).toEqual([3, 2, 2, 1, 4])
     expect(duration(r.seconds)).toBe('1 小时 2 分 1 秒')
     expect(r.course?.months[2]).toBe(3)
-    expect(r.course?.allMonths[2]).toBe(3)
+    expect(r.course?.namedMonths[2]).toBe(3)
+    expect(cardLabel(r, 'course')).toBe('常练课程')
     expect(r.months[2]).toBe(2)
     expect(r.cards).toContain('twice')
     expect(r.cards).not.toContain('dawn')
+  })
+  it('只有少量课名时保留跨日重复的事实，月图只统计有课名的次数', () => {
+    const entries = Array.from({ length: 31 }, (_, i) =>
+      row('2026-01-' + String(i + 1).padStart(2, '0'), { type: '  ' }),
+    )
+    const r = year([
+      ...entries,
+      row('2026-02-01', { type: 'PRIVATE' }),
+      row('2026-02-01', { id: 'second', type: 'PRIVATE' }),
+      row('2026-02-02', { type: '' }),
+      row('2026-02-03'),
+      row('2026-03-01', { type: ' PRIVATE ' }),
+    ])!
+    expect(r.count).toBe(36)
+    expect(r.cards).toContain('course')
+    expect(cardLabel(r, 'course')).toBe('练过的课')
+    expect(r.course?.label).toBe('')
+    expect(r.course?.total).toBe(4)
+    expect(r.course?.namedMonths.slice(0, 3)).toEqual([0, 3, 1])
+    expect(r.course?.months.slice(0, 3)).toEqual([0, 2, 1])
+    expect(r.months.slice(0, 3)).toEqual([31, 3, 1])
+    expect(JSON.stringify(r)).not.toContain('PRIVATE')
+  })
+  it('没填课名、只填过一次或只在同一天重复时跳过课程页', () => {
+    const entries = [row('2026-01-01', { type: '' }), row('2026-01-02', { type: '  ' })]
+    expect(year(entries)?.cards).not.toContain('course')
+    entries.push(row('2026-01-03'))
+    expect(year(entries)?.cards).not.toContain('course')
+    entries.push(row('2026-01-03', { id: 'again' }))
+    expect(year(entries)?.cards).not.toContain('course')
   })
   it('按周一至周日跨月去重，遇空周中断，并列保留最早一段', () => {
     const r = year(['01-26', '02-01', '02-02', '02-03', '02-16', '02-28'].map((d) => row('2026-' + d)))!
