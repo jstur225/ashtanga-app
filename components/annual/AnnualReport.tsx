@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react'
-import { sharePrimary, shareSecondary } from '@/components/share-button-styles'
+import { navigationGlass, selectedPracticeGlass } from '@/components/practice/glass-styles'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { buildReport, labels, localDate, pad, type Card, type Entry, type Report } from '@/lib/annual/report'
 import { readYear } from '@/lib/annual/source'
@@ -21,9 +21,13 @@ type Picker = () => Promise<Folder>
 type Page = { card: Card; url: string; blob: Blob }
 type Renderer = typeof import('@/lib/annual/render').renderCard
 
-const retryButton = sharePrimary + ' mx-auto px-6'
+const action =
+  ' flex flex-1 items-center justify-center gap-2 rounded-full py-3.5 font-serif transition-transform active:scale-[0.98]'
+const primary = selectedPracticeGlass + action
+const secondary = navigationGlass + action
+const retryButton = primary + ' mx-auto px-6'
 const pageArrow =
-  'flex size-7 items-center justify-center rounded-full green-gradient-deep border border-white/20 shadow-[0_2px_6px_rgba(45,90,39,0.2)] text-white transition-transform group-active:scale-95'
+  navigationGlass + ' grid size-8 place-items-center rounded-full transition-transform group-active:scale-95'
 
 function Generating({ done = 0, total }: { done?: number; total?: number }) {
   return (
@@ -333,7 +337,7 @@ function Book({
                 onClick={() => move(-1)}
               >
                 <span className={pageArrow}>
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={17} />
                 </span>
               </button>
               <span aria-live="polite" className="min-w-32 text-center text-sm tabular-nums">
@@ -346,7 +350,7 @@ function Book({
                 onClick={() => move(1)}
               >
                 <span className={pageArrow}>
-                  <ChevronRight size={14} />
+                  <ChevronRight size={17} />
                 </span>
               </button>
             </div>
@@ -359,15 +363,14 @@ function Book({
           <div className="mx-auto flex w-full max-w-sm justify-center gap-3 [&>button:disabled]:opacity-50">
             <button
               disabled={busy}
-              className={cards.length > 1 ? shareSecondary : sharePrimary}
+              className={cards.length > 1 ? secondary : primary}
               onClick={() => save(false)}
             >
-              {cards.length === 1 && <Download size={16} aria-hidden />}
+              <Download size={16} aria-hidden />
               保存本张
             </button>
             {cards.length > 1 && (
-              <button disabled={busy} className={sharePrimary} onClick={() => save(true)}>
-                <Download size={16} aria-hidden />
+              <button disabled={busy} className={primary} onClick={() => save(true)}>
                 保存全部
               </button>
             )}

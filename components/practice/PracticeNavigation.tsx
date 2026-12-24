@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { BarChart3, BookOpen, Calendar, Library } from "lucide-react"
+import { navigationGlass } from "./glass-styles"
 
 export type PracticeTab = "practice" | "journal" | "poses" | "stats"
 
@@ -33,7 +34,7 @@ export function PracticeNavigation({ activeTab, hidden, onChange }: PracticeNavi
           transition={{ duration: 0.2 }}
           className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30"
         >
-          <div className="bg-white/30 backdrop-blur-[8px] rounded-full px-1 py-1 shadow-[0_4px_20px_rgba(0,0,0,0.08)] border border-white/30">
+          <div className={navigationGlass + " rounded-full px-1 py-1"}>
             <div className="flex items-center gap-1">
               {ITEMS.map(({ id, label, Icon }) => (
                 <button

@@ -5,6 +5,7 @@ import { motion } from "framer-motion"
 import { Lock, Volume } from "lucide-react"
 import type { PracticeOption } from "@/hooks/usePracticeData"
 import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { selectedPracticeGlass } from "./glass-styles"
 
 interface PracticeDashboardProps {
   annualReview?: ReactNode
@@ -90,7 +91,7 @@ export function PracticeDashboard({
                 py-[6px] px-1 rounded-[20px] text-center font-serif transition-all duration-300
                 min-h-[72px] w-full flex flex-col items-center justify-center relative
                 ${(isSelected || isChantOn) && !isLocked
-                  ? "green-gradient text-primary-foreground backdrop-blur-[16px] border border-white/30 shadow-[0_8px_24px_rgba(45,90,39,0.3)]"
+                  ? selectedPracticeGlass
                   : isLocked
                     ? "bg-muted/50 text-muted-foreground/50 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border border-stone-100/30 opacity-50"
                     : isCustomButton
