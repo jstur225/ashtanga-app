@@ -1,10 +1,11 @@
 ﻿"use client"
 
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Volume2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { POSE_SECTIONS, POSES, type Pose, type PoseSectionId } from '@/lib/pose-data'
+import { getPosePronunciation } from '@/lib/pose-pronunciation'
 
 interface PosesTabProps {
   onDetailOpen?: () => void
@@ -16,6 +17,50 @@ export function PosesTab({ onDetailOpen, onDetailClose }: PosesTabProps) {
   const [selectedPose, setSelectedPose] = useState<Pose | null>(null)
   const [poseIndex, setPoseIndex] = useState(0)
   const [imagesLoaded, setImagesLoaded] = useState<Record<string, boolean>>({})
+  const pronunciation = useRef<{ audio: HTMLAudioElement, timeout: number } | null>(null)
+
+  const stopPronunciation = useCallback(() => {
+    const current = pronunciation.current
+    if (!current) return
+    pronunciation.current = null
+    window.clearTimeout(current.timeout)
+    current.audio.pause()
+  }, [])
+
+  useEffect(() => {
+    if (!selectedPose) return
+    const onVisibilityChange = () => {
+      if (document.hidden) stopPronunciation()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', stopPronunciation)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', stopPronunciation)
+      stopPronunciation()
+    }
+  }, [selectedPose, stopPronunciation])
+
+  const playPronunciation = (pose: Pose) => {
+    const src = getPosePronunciation(pose)
+    if (!src) {
+      toast('这个体式的发音还未收录')
+      return
+    }
+    // 连点复用音频，但只让最后一次点击处理超时和播放错误。
+    const previous = pronunciation.current
+    if (previous) window.clearTimeout(previous.timeout)
+    const audio = previous?.audio ?? new Audio(src)
+    const fail = () => {
+      if (pronunciation.current !== request) return
+      stopPronunciation()
+      toast('发音播放失败，请重试')
+    }
+    const request = { audio, timeout: window.setTimeout(fail, 8000) }
+    pronunciation.current = request
+    audio.currentTime = 0
+    audio.play().then(() => window.clearTimeout(request.timeout), fail)
+  }
 
   const visiblePoses = useMemo(() => {
     return POSES.filter(pose => pose.section === activeSection)
@@ -142,7 +187,7 @@ export function PosesTab({ onDetailOpen, onDetailClose }: PosesTabProps) {
                   {selectedPose.name}
                   <button
                     type="button"
-                    onClick={() => toast('点读功能开发中，敬请期待~')}
+                    onClick={() => playPronunciation(selectedPose)}
                     aria-label={`播放 ${selectedPose.name} 梵文发音`}
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5B7553]/10 text-[#4D6647] active:scale-95"
                   >
