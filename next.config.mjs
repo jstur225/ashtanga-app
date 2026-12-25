@@ -82,6 +82,10 @@ const nextConfig = {
     NEXT_PUBLIC_GIT_COMMIT_HASH: commitHash,
     NEXT_PUBLIC_GIT_COMMIT_DATE: commitDate,
     NEXT_PUBLIC_GIT_BRANCH: branch,
+    NEXT_PUBLIC_PWA_STARTUP_TEST: String(
+      process.env.VERCEL_ENV !== 'production' &&
+      (process.env.VERCEL_GIT_COMMIT_REF || branch) === 'master2'
+    ),
   },
 }
 

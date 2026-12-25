@@ -39,6 +39,7 @@ import {
 } from '@/lib/guided-audio-variants'
 import { audioCache } from '@/lib/audioCache'
 import { INVITE_VERSION } from "@/lib/invite-version"
+import { measureDashboardStartup } from "@/lib/pwa-startup"
 
 // 懒加载弹窗（不阻塞首屏渲染）
 const TabLoading = () => (
@@ -220,6 +221,19 @@ export default function AshtangaTracker() {
   const [activeTab, setActiveTab] = useState<PracticeTab>('practice')
   const [posesDetailOpen, setPosesDetailOpen] = useState(false)
   const autoPauseRef = useRef(false)
+  const checkedStartup = useRef(false)
+  const hasPracticeOptions = practiceOptions.length > 0
+
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_PWA_STARTUP_TEST !== 'true' || !sessionHydrated || checkedStartup.current) return
+    if (isPracticing || activeTab !== 'practice') {
+      checkedStartup.current = true
+      return
+    }
+    if (!hasPracticeOptions) return
+    checkedStartup.current = true
+    return measureDashboardStartup()
+  }, [sessionHydrated, isPracticing, activeTab, hasPracticeOptions])
 
   useEffect(() => {
     if (sessionHydrated && !isPracticing && activeTab === 'practice') return warmPracticeTabs()
