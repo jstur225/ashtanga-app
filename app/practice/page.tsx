@@ -1,8 +1,8 @@
-﻿"use client"
+"use client"
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { useLocalStorage } from 'react-use';
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import dynamic from 'next/dynamic'
 import { usePracticeData, type PracticeRecord, type PracticeOption, type UserProfile, MAX_SLOTS_FREE, MAX_SLOTS_PRO } from "@/hooks/usePracticeData"
 import { useMembership } from "@/hooks/useMembership"
@@ -38,6 +38,7 @@ import {
   getGuidedAudioVariant,
 } from '@/lib/guided-audio-variants'
 import { audioCache } from '@/lib/audioCache'
+import { INVITE_VERSION } from "@/lib/invite-version"
 
 // 懒加载弹窗（不阻塞首屏渲染）
 const TabLoading = () => (
@@ -46,11 +47,42 @@ const TabLoading = () => (
   </div>
 )
 
-const PosesTab = DynamicTabShell(dynamic(() => import('@/components/PosesTab').then(m => ({ default: m.PosesTab })), { ssr: false, loading: TabLoading }))
-const JournalTab = DynamicTabShell(dynamic(() => import('@/components/journal/JournalTab').then(m => ({ default: m.JournalTab })), { ssr: false, loading: TabLoading }))
-const StatsTab = DynamicTabShell(dynamic(() => import('@/components/stats/StatsTab').then(m => ({ default: m.StatsTab })), { ssr: false, loading: TabLoading }))
+const loadJournal = () => import('@/components/journal/JournalTab').then(m => m.JournalTab)
+const loadStats = () => import('@/components/stats/StatsTab').then(m => m.StatsTab)
+const loadPoses = () => import('@/components/PosesTab').then(m => m.PosesTab)
+const JournalTab = DynamicTabShell(dynamic(loadJournal, { ssr: false, loading: TabLoading }), loadJournal)
+const StatsTab = DynamicTabShell(dynamic(loadStats, { ssr: false, loading: TabLoading }), loadStats)
+const PosesTab = DynamicTabShell(dynamic(loadPoses, { ssr: false, loading: TabLoading }), loadPoses)
 
-import { INVITE_VERSION } from "@/lib/invite-version"
+// Stagger downloads so they don't compete with startup, timers or guided audio.
+function warmPracticeTabs() {
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string }
+  }).connection
+  const queue = [JournalTab.preload, StatsTab.preload, PosesTab.preload]
+  let timer: number
+  let idle: number | undefined
+  let cancelled = false
+  function schedule() {
+    if (!queue.length || cancelled) return
+    timer = window.setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(warmNext)
+      else warmNext()
+    }, 900)
+  }
+  function warmNext() {
+    if (cancelled || document.hidden || !navigator.onLine || connection?.saveData ||
+        ['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '')) return
+    const load = queue.shift()
+    if (load) void load().then(schedule, () => {})
+  }
+  schedule()
+  return () => {
+    cancelled = true
+    window.clearTimeout(timer)
+    if (idle !== undefined) window.cancelIdleCallback(idle)
+  }
+}
 
 // 固定功能栏按钮（不计入用户选项名额）
 const FIXED_BUTTONS = [
@@ -188,6 +220,10 @@ export default function AshtangaTracker() {
   const [activeTab, setActiveTab] = useState<PracticeTab>('practice')
   const [posesDetailOpen, setPosesDetailOpen] = useState(false)
   const autoPauseRef = useRef(false)
+
+  useEffect(() => {
+    if (sessionHydrated && !isPracticing && activeTab === 'practice') return warmPracticeTabs()
+  }, [sessionHydrated, isPracticing, activeTab])
 
   // ⭐ 读取 URL 参数，切换 Tab（客户端 only，只执行一次）
   useEffect(() => {
@@ -890,9 +926,8 @@ export default function AshtangaTracker() {
     <div className="h-screen bg-background flex flex-col">
       {/* Tab Content - includes header in scroll */}
       <div className="flex-1 flex flex-col min-h-0">
-      <AnimatePresence mode="wait">
       {activeTab === 'practice' && (
-        <motion.div key="practice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
+        <motion.div key="practice" initial={{ opacity: 0.65 }} animate={{ opacity: 1 }} transition={{ duration: 0.1 }} className="flex-1 flex flex-col min-h-0">
         <PracticeDashboard
           annualReview={
             <AnnualReportEntry
@@ -916,7 +951,7 @@ export default function AshtangaTracker() {
       )}
 
       {activeTab === 'journal' && (
-        <motion.div key="journal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
+        <motion.div key="journal" initial={{ opacity: 0.65 }} animate={{ opacity: 1 }} transition={{ duration: 0.1 }} className="flex-1 flex flex-col min-h-0">
         <JournalTab
           practiceHistory={practiceHistory}
           practiceOptions={practiceOptions}
@@ -960,7 +995,7 @@ export default function AshtangaTracker() {
         </motion.div>
       )}
       {activeTab === 'poses' && (
-        <motion.div key="poses" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
+        <motion.div key="poses" initial={{ opacity: 0.65 }} animate={{ opacity: 1 }} transition={{ duration: 0.1 }} className="flex-1 flex flex-col min-h-0">
         <PosesTab
           onDetailOpen={() => setPosesDetailOpen(true)}
           onDetailClose={() => setPosesDetailOpen(false)}
@@ -968,7 +1003,7 @@ export default function AshtangaTracker() {
         </motion.div>
       )}
       {activeTab === 'stats' && (
-        <motion.div key="stats" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="flex-1 flex flex-col min-h-0">
+        <motion.div key="stats" initial={{ opacity: 0.65 }} animate={{ opacity: 1 }} transition={{ duration: 0.1 }} className="flex-1 flex flex-col min-h-0">
         <StatsTab
           reportLoading={authLoading || (!!user && syncStatus === 'syncing')}
           practiceHistory={practiceHistory}
@@ -990,7 +1025,6 @@ export default function AshtangaTracker() {
         />
         </motion.div>
       )}
-      </AnimatePresence>
       </div>
       <PracticeNavigation activeTab={activeTab} hidden={hasAnyModalOpen} onChange={setActiveTab} />
       <PracticeModalHost

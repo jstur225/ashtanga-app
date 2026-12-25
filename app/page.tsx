@@ -5,6 +5,17 @@ import Link from "next/link"
 import { motion, Variants } from "framer-motion"
 import { ArrowRight, Timer, BookOpen, BarChart3, ChevronDown, Moon, Shield, Coffee, Leaf, Wind, Github, Loader2 } from "lucide-react"
 
+// Run in the initial HTML, even if the landing page's React chunks are slow.
+// Keep the effect below for client-side navigation and older cached documents.
+const returnVisitScript = `
+try {
+    if (location.pathname === '/' && !location.search && !location.hash &&
+        localStorage.getItem('has_seen_landing') === 'true') {
+        window.location.replace('/practice')
+    }
+} catch {}
+`
+
 // --- Animation Variants ---
 const fadeInUp: Variants = {
     hidden: { opacity: 0, y: 20 },
@@ -24,7 +35,8 @@ export default function MobileLandingPage() {
 
     // 检查是否已经看过落地页
     useEffect(() => {
-        const hasSeenLanding = localStorage.getItem('has_seen_landing')
+        let hasSeenLanding
+        try { hasSeenLanding = localStorage.getItem('has_seen_landing') } catch { return }
         if (hasSeenLanding === 'true') {
             window.__ashtangaRuntimeDiagnostic?.('landing_auto_navigation', {
                 destination: '/practice',
@@ -35,7 +47,7 @@ export default function MobileLandingPage() {
     }, [])
 
     const handleStartPractice = () => {
-        localStorage.setItem('has_seen_landing', 'true')
+        try { localStorage.setItem('has_seen_landing', 'true') } catch {}
         window.__ashtangaRuntimeDiagnostic?.('landing_manual_navigation', {
             destination: '/practice',
         })
@@ -44,6 +56,7 @@ export default function MobileLandingPage() {
 
     return (
         <div className="min-h-screen bg-[#F9F7F2] text-[#2A4B3C] font-serif selection:bg-[#2A4B3C] selection:text-[#F9F7F2] overflow-x-hidden pb-12">
+            <script dangerouslySetInnerHTML={{ __html: returnVisitScript }} />
 
             {/* 1. Navbar - Delicate Design */}
             <nav className="fixed top-0 w-full px-5 py-3 z-50 flex justify-between items-center bg-[#F9F7F2]/90 backdrop-blur-md border-b border-[#2A4B3C]/5 supports-[backdrop-filter]:bg-[#F9F7F2]/60">

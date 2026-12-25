@@ -68,6 +68,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <head>
+        <meta name="ashtanga-shell" content="1" />
         <RuntimeDiagnosticsScript />
       </head>
       <body className="font-serif antialiased">

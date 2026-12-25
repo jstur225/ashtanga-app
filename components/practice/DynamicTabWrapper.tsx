@@ -49,9 +49,14 @@ class ErrorBoundaryInner extends React.Component<
  */
 export function DynamicTabShell(
   TabComponent: ComponentType<any>,
-): ComponentType<any> {
+  load?: () => Promise<ComponentType<any>>,
+) {
+  let prepared: ComponentType<any> | undefined
   const Wrapped = (props: Record<string, unknown>) => {
     const [mountKey, setMountKey] = useState(0)
+    // A resolved import can render synchronously without a Suspense fallback.
+    // Keep the component identity stable if a warm-up finishes mid-edit.
+    const [Tab] = useState(() => prepared ?? TabComponent)
 
     return (
       <ErrorBoundaryInner
@@ -78,10 +83,13 @@ export function DynamicTabShell(
           </div>
         )}
       >
-        <TabComponent {...props} />
+        <Tab {...props} />
       </ErrorBoundaryInner>
     )
   }
   Wrapped.displayName = `DynamicTabShell(${TabComponent.displayName || TabComponent.name || 'Tab'})`
+  Wrapped.preload = async () => {
+    if (load && !prepared) prepared = await load()
+  }
   return Wrapped
 }
