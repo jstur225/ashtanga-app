@@ -2,9 +2,9 @@
 
 import React, { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Volume2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { ChevronLeft, ChevronRight, Loader2, Volume2 } from 'lucide-react'
 import { POSE_SECTIONS, POSES, type Pose, type PoseSectionId } from '@/lib/pose-data'
+import { usePosePronunciation } from '@/hooks/usePosePronunciation'
 
 interface PosesTabProps {
   onDetailOpen?: () => void
@@ -16,6 +16,7 @@ export function PosesTab({ onDetailOpen, onDetailClose }: PosesTabProps) {
   const [selectedPose, setSelectedPose] = useState<Pose | null>(null)
   const [poseIndex, setPoseIndex] = useState(0)
   const [imagesLoaded, setImagesLoaded] = useState<Record<string, boolean>>({})
+  const pronunciation = usePosePronunciation(selectedPose)
 
   const visiblePoses = useMemo(() => {
     return POSES.filter(pose => pose.section === activeSection)
@@ -138,16 +139,27 @@ export function PosesTab({ onDetailOpen, onDetailClose }: PosesTabProps) {
               </div>
 
               <div className="px-6 pb-8 pt-5">
-                <h2 className="flex items-center gap-2 text-xl font-medium font-serif text-stone-800">
+                <h2 className="relative flex items-center gap-2 text-xl font-medium font-serif text-stone-800">
                   {selectedPose.name}
                   <button
                     type="button"
-                    onClick={() => toast('点读功能开发中，敬请期待~')}
+                    onClick={pronunciation.play}
+                    aria-busy={pronunciation.loading}
+                    aria-disabled={pronunciation.loading}
                     aria-label={`播放 ${selectedPose.name} 梵文发音`}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#5B7553]/10 text-[#4D6647] active:scale-95"
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full active:scale-95 ${
+                      pronunciation.state === 'playing'
+                        ? 'bg-[#4D6647] text-white'
+                        : 'bg-[#5B7553]/10 text-[#4D6647]'
+                    }`}
                   >
-                    <Volume2 className="h-4 w-4" />
+                    {pronunciation.loading
+                      ? <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+                      : <Volume2 aria-hidden="true" className="h-4 w-4" />}
                   </button>
+                  <span role="status" className="pointer-events-none absolute bottom-full left-0 mb-1 text-xs font-normal text-[#4D6647]">
+                    {pronunciation.state === 'slow' && '正在加载发音…'}
+                  </span>
                 </h2>
                 {selectedPose.cueName ? (
                   <>
