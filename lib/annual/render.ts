@@ -285,15 +285,11 @@ export async function renderCard(report: Report, card: Card, signal?: AbortSigna
     }
     case 'annual': {
       text('这一年，我练了', 84, 212, 59, 474)
-      num(
-        total,
-        86 + Math.min(120, 42 * String(total).length),
-        317,
-        154,
-        Math.min(240, 84 * String(total).length),
-      )
-      text('天', 98 + Math.min(240, 84 * String(total).length), 344, 53, 72)
-      if (count > total) text('共 ' + count + ' 次', 423, 346, 31, 159, 'center', soft)
+      const daysWidth = Math.min(240, 84 * String(total).length)
+      const unitX = 98 + daysWidth
+      num(total, 86 + daysWidth / 2, 317, 154, daysWidth)
+      text('天', unitX, 344, 53, 72)
+      if (count > total) text('共 ' + count + ' 次', unitX + 72 + 18, 346, 31, 180, 'left', soft)
       for (let m = 1; m <= 12; m++) {
         const y = 827 + (m - 6.5) * 64.8
         text(m + ' 月', 191, y, 27, 84, 'right')
