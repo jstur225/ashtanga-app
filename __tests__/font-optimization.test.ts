@@ -17,10 +17,14 @@ describe('字体优化', () => {
     expect(layoutContent).not.toContain('Playfair_Display')
   })
 
-  it('通过 globals.css @font-face 自托管 Ashtanga Serif（Noto Serif SC 子集）', () => {
-    expect(layoutContent).not.toContain('next/font/google')
+  it('使用可离线缓存的本地 Noto Serif SC 子集，加载期间允许系统字体显示', () => {
+    const font = cssContent.match(/url\('(\/fonts\/ashtanga-noto-serif-sc-ui-v\d+\.woff)'\)/)?.[1]
+    expect(font).toBeTruthy()
+    expect(fs.readFileSync(path.join(ROOT, 'public', font!)).subarray(0, 4).toString()).toBe('wOFF')
+    expect(fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf-8')).toContain(font!)
     expect(cssContent).toContain("font-family: 'Ashtanga Serif'")
-    expect(cssContent).toContain("url('/fonts/ashtanga-noto-serif-sc-ui-v2.woff')")
+    expect(cssContent).toContain('font-display: swap')
+    expect(layoutContent).not.toContain('next/font/google')
     expect(pageContent).not.toContain('next/font/google')
   })
 
@@ -38,8 +42,8 @@ describe('字体优化', () => {
     expect(layoutContent).not.toContain('jetbrainsMono')
   })
 
-  it('body className 统一走 font-serif（不再注入字体 variable）', () => {
-    expect(layoutContent).toContain('font-serif antialiased')
+  it('body 使用本地宋体对应的 font-serif', () => {
+    expect(layoutContent).toContain('<body className="font-serif')
     expect(layoutContent).not.toContain('inter.variable')
   })
 

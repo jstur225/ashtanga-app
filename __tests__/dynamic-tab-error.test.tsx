@@ -4,6 +4,19 @@ import { DynamicTabShell } from '@/components/practice/DynamicTabWrapper'
 import React from 'react'
 
 describe('DynamicTabShell', () => {
+  it('uses a prepared tab immediately on the next mount without resetting an open tab', async () => {
+    const load = vi.fn(async () => () => <div>已预加载</div>)
+    const Wrapped = DynamicTabShell(() => <div>当前页面</div>, load)
+    const view = render(<Wrapped />)
+    await Wrapped.preload()
+    view.rerender(<Wrapped />)
+    expect(view.container.textContent).toBe('当前页面')
+    view.unmount()
+    await Wrapped.preload()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(render(<Wrapped />).container.textContent).toBe('已预加载')
+  })
+
   it('正常渲染子组件', () => {
     const GoodTab = () => <div role="tabpanel">正常内容</div>
     const Wrapped = DynamicTabShell(GoodTab)

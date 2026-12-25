@@ -5,6 +5,10 @@ import { useEffect } from 'react'
 export function ServiceWorkerRegister() {
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      // On first install or upgrade the previous navigation didn't run through
+      // this worker. Seed the page after it takes control, without reloading.
+      const warmEntry = () => navigator.serviceWorker.controller?.postMessage({ type: 'warm-entry' })
+      navigator.serviceWorker.addEventListener('controllerchange', warmEntry)
       navigator.serviceWorker
         .register('/sw.js', { updateViaCache: 'none' })
         .then((registration) => {
@@ -14,7 +18,7 @@ export function ServiceWorkerRegister() {
             activeScript: registration.active?.scriptURL || null,
             waitingScript: registration.waiting?.scriptURL || null,
           })
-          void registration.update()
+          if (registration.active) void registration.update().catch(() => {})
         })
         .catch((error) => {
           console.log('Service Worker 注册失败:', error)
@@ -22,6 +26,7 @@ export function ServiceWorkerRegister() {
             message: error instanceof Error ? error.message : String(error),
           })
         })
+      return () => navigator.serviceWorker.removeEventListener('controllerchange', warmEntry)
     }
   }, [])
 

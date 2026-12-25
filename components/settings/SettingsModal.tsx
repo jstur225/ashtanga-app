@@ -6,6 +6,7 @@ import { Bug, Calendar, Camera, ChevronRight, Copy, Download, Loader2, Sparkles,
 import { toast } from "sonner"
 import { MembershipCard } from "@/components/Membership/MembershipCard"
 import { AccountSyncSection } from "@/components/settings/AccountSyncSection"
+import { isStandalone, readStartupSamples } from "@/lib/pwa-startup"
 import type { PracticeOption, PracticeRecord, UserProfile } from "@/hooks/usePracticeData"
 
 type SettingsSection = "profile" | "membership" | "account" | "data"
@@ -343,6 +344,51 @@ export function MembershipSettingsSection({
   )
 }
 
+function StartupTimings() {
+  const [samples] = useState(readStartupSamples)
+  const [cached, setCached] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!isStandalone() || !('caches' in window)) return
+    let stopped = false
+    let timer: number
+    const check = async () => {
+      try {
+        const entry = await caches.match('/practice', { cacheName: 'ashtanga-shells-v1' })
+        if (stopped) return
+        setCached(!!entry)
+        if (!entry) timer = window.setTimeout(check, 2500)
+      } catch { /* Cache access may be unavailable. Keep the timing visible. */ }
+    }
+    void check()
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [])
+
+  if (!isStandalone()) return null
+  return (
+    <section className="rounded-2xl bg-secondary p-4 font-serif" aria-label="PWA 启动测速">
+      <div className="flex justify-between items-baseline gap-2">
+        <h3 className="text-sm">PWA 启动测速</h3>
+        <span className="text-xs text-muted-foreground">
+          {cached === null ? '缓存状态未知' : cached ? '练习页已缓存' : '练习页尚未缓存'}
+        </span>
+      </div>
+      {samples.length > 0 ? (
+        <ol className="my-2 text-xs tabular-nums">
+          {samples.map(({ at, elapsedMs }) => (
+            <li key={at} className="flex justify-between py-1">
+              <span>{new Date(at).toLocaleString('zh-CN', { hour12: false })}</span>
+              <span>{elapsedMs} 毫秒</span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="my-2 text-xs">请完全关闭应用，再从桌面图标打开今日练习。</p>}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        从网页开始加载到练习选项显示，不含系统启动时间。仅在本机保留最近 5 次，刷新和后台恢复不计入。
+      </p>
+    </section>
+  )
+}
+
 export function DataManagementSection({
   user,
   onOpenExport,
@@ -355,6 +401,7 @@ export function DataManagementSection({
 
   return (
     <div className="space-y-3">
+      {process.env.NEXT_PUBLIC_PWA_STARTUP_TEST === 'true' && <StartupTimings />}
       {!user && (
         <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100">
           <p className="text-xs text-orange-600 font-serif leading-relaxed">

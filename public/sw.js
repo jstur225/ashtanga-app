@@ -1,8 +1,11 @@
 const STATIC_CACHE_NAME = 'ashtanga-static-v2'
 const PAGE_CACHE_NAME = 'ashtanga-pages-v1'
+const SHELL_CACHE_NAME = 'ashtanga-shells-v1'
 const NAVIGATION_TIMEOUT_MS = 4000
-const SERVICE_WORKER_VERSION = 'pwa-resilience-v1'
+const SERVICE_WORKER_VERSION = 'pwa-fast-start-v2'
 const reportedStaticCacheHits = new Set()
+const refreshes = new Map()
+const UI_FONT = '/fonts/ashtanga-noto-serif-sc-ui-v2.woff'
 const STATIC_ASSETS = [
   '/icon.png',
   '/apple-icon.png',
@@ -30,7 +33,8 @@ self.addEventListener('activate', (event) => {
             (cacheName) =>
               cacheName.startsWith('ashtanga-') &&
               cacheName !== STATIC_CACHE_NAME &&
-              cacheName !== PAGE_CACHE_NAME
+              cacheName !== PAGE_CACHE_NAME &&
+              cacheName !== SHELL_CACHE_NAME
           )
           .map((cacheName) => caches.delete(cacheName))
       )
@@ -51,6 +55,31 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// Only the public, static entry pages can be served before checking the network.
+// The tab shortcut is interpreted by the client using the original address.
+function shellPath(url) {
+  if (url.origin !== self.location.origin) return null
+  if (url.pathname === '/' && !url.search) return '/'
+  if (url.pathname === '/practice' &&
+      (!url.search || /^\?tab=(practice|journal|poses|stats)$/.test(url.search))) return '/practice'
+  return null
+}
+
+// Registration happens after the first navigation. Seed that visit too.
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'warm-entry' || !event.source?.url) return
+  const path = shellPath(new URL(event.source.url))
+  if (!path) return
+  event.waitUntil(refreshShell(path).catch(() => {}))
+  // The first CSS font request may predate worker activation. Do not delay
+  // install or publishing the shell if the optional typeface is unavailable.
+  event.waitUntil(caches.open(STATIC_CACHE_NAME).then(async (cache) => {
+    if (await cache.match(UI_FONT)) return
+    const font = await fetch(UI_FONT, { cache: 'force-cache' })
+    if (font.ok && !font.redirected && !isHtml(font)) await cache.put(UI_FONT, font)
+  }).catch(() => {}))
+})
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
@@ -64,32 +93,28 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 页面优先走网络。Wi-Fi/CDN 卡住时，4 秒后自动回退到最后一次成功页面。
-  // 页面引用的内容哈希 chunk 会一同保留，因此回退页面与脚本版本保持一致。
-  if (request.mode === 'navigate' || request.destination === 'document') {
-    event.respondWith(networkFirstNavigation(request, event.clientId))
-    return
-  }
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/')) return
 
-  // API 和音频都不进缓存：API 要实时，音频要保留 Range 流式播放能力。
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/')) {
-    event.respondWith(fetch(request))
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    const path = shellPath(url)
+    event.respondWith(path ? entryNavigation(event, path) : networkFirstNavigation(event))
     return
   }
 
   // Next.js 的带哈希脚本和字体是不可变资源，缓存后可避免弱网重复下载或 chunk 加载失败。
-  if (STATIC_ASSETS.includes(url.pathname) || url.pathname.startsWith('/_next/static/')) {
+  if (url.pathname === UI_FONT || STATIC_ASSETS.includes(url.pathname) || url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      caches.match(request).catch(() => undefined).then((cached) => {
         if (cached) {
           reportStaticCacheHit(event.clientId, url.pathname)
           return cached
         }
 
         return fetch(request).then((response) => {
-          if (response && response.status === 200) {
+          if (response.status === 200 && !response.redirected && !isHtml(response)) {
             const responseToCache = response.clone()
-            caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, responseToCache))
+            event.waitUntil(caches.open(STATIC_CACHE_NAME)
+              .then((cache) => cache.put(request, responseToCache)).catch(() => {}))
           }
           return response
         }).catch((error) => {
@@ -104,14 +129,70 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-async function networkFirstNavigation(request, clientId) {
+function isHtml(response) {
+  return /^text\/html\b/i.test(response.headers.get('content-type') || '')
+}
+
+async function entryNavigation(event, path) {
+  const cached = await caches.match(path, { cacheName: SHELL_CACHE_NAME }).catch(() => undefined)
+  if (cached) {
+    event.waitUntil(refreshShell(path).catch(() => {}))
+    void notifyClient(event.resultingClientId, 'navigation_cache_hit', { path })
+    return cached
+  }
+
+  // During migration keep the old worker's offline and timeout fallback.
+  return networkFirstNavigation(event, path)
+}
+
+function refreshShell(path) {
+  if (!refreshes.has(path)) {
+    const task = fetch(path, { cache: 'no-cache', headers: { Accept: 'text/html' } })
+      .then((response) => storeShell(path, response))
+      .finally(() => refreshes.delete(path))
+    refreshes.set(path, task)
+  }
+  return refreshes.get(path)
+}
+
+async function storeShell(path, response) {
+  if (response.status !== 200 || response.redirected || !isHtml(response) ||
+      /private|no-store/i.test(response.headers.get('cache-control') || '')) return
+
+  const html = await response.clone().text()
+  if (!html.includes('name="ashtanga-shell"') || !html.includes('</html>')) return
+  // Match the actual Next script and stylesheet URLs, including deployment IDs.
+  const assets = new Set()
+  for (const match of html.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css)(?:\?[^"]*)?)"/gi)) {
+    assets.add(match[1].replaceAll('&amp;', '&'))
+  }
+  if (![...assets].some((url) => /\.js(?:\?|$)/.test(url))) return
+  const files = await caches.open(STATIC_CACHE_NAME)
+  await Promise.all([...assets].map(async (url) => {
+    if (await files.match(url)) return
+    const asset = await fetch(url)
+    if (asset.status !== 200 || asset.redirected || isHtml(asset)) throw new Error('Incomplete shell')
+    await files.put(url, asset)
+  }))
+  // Commit HTML last. A partial download must not replace the working version.
+  const shells = await caches.open(SHELL_CACHE_NAME)
+  await shells.put(path, response)
+}
+
+async function networkFirstNavigation(event, path) {
+  const { request, clientId } = event
   const startedAt = Date.now()
-  const cache = await caches.open(PAGE_CACHE_NAME)
-  const cached = await cache.match(request, { ignoreSearch: true })
+  const cache = await caches.open(PAGE_CACHE_NAME).catch(() => undefined)
+  const cached = await cache?.match(request, { ignoreSearch: true }).catch(() => undefined)
   const networkRequest = fetch(request).then((response) => {
-    if (response && response.status === 200) {
-      void cache.put(request, response.clone())
+    if (path) {
+      return { response, saved: storeShell(path, response.clone()) }
     }
+    const saved = cache && response.status === 200 ? cache.put(request, response.clone()) : undefined
+    return { response, saved }
+  })
+  event.waitUntil(networkRequest.then(({ saved }) => saved).catch(() => {}))
+  const navigation = networkRequest.then(({ response }) => {
     notifyClient(clientId, 'navigation_network_success', {
       path: new URL(request.url).pathname,
       elapsedMs: Date.now() - startedAt,
@@ -122,7 +203,7 @@ async function networkFirstNavigation(request, clientId) {
   })
 
   if (!cached) {
-    return networkRequest
+    return navigation
   }
 
   return new Promise((resolve) => {
@@ -137,7 +218,7 @@ async function networkFirstNavigation(request, clientId) {
       resolve(cached)
     }, NAVIGATION_TIMEOUT_MS)
 
-    networkRequest.then((response) => {
+    navigation.then((response) => {
       if (settled) return
       settled = true
       clearTimeout(timeoutId)
