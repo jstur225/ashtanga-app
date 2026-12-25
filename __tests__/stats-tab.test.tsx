@@ -2,7 +2,10 @@ import React, { type ComponentProps } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { StatsTab } from "@/components/stats/StatsTab"
+import { readYear } from "@/lib/annual/source"
 import type { PracticeOption, PracticeRecord, UserProfile } from "@/hooks/usePracticeData"
+
+vi.mock("@/lib/annual/source", () => ({ readYear: vi.fn() }))
 
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -79,6 +82,32 @@ function createProps(
 }
 
 describe("StatsTab", () => {
+  it("身份未确定时禁用手账，切换账号后关闭旧手账并取消请求", async () => {
+    const props = createProps({ user: { id: "account-a" } })
+    const { rerender } = render(<StatsTab {...props} reportLoading />)
+    expect((screen.getByText("年度手账") as HTMLButtonElement).disabled).toBe(true)
+    vi.mocked(readYear).mockImplementationOnce(() => new Promise(() => {}))
+    rerender(<StatsTab {...props} />)
+    fireEvent.click(screen.getByText("年度手账"))
+    await screen.findByText(/正在生成年度回顾/)
+    const [owner, , signal] = vi.mocked(readYear).mock.calls.at(-1)!
+    expect(owner).toBe("account-a")
+    rerender(<StatsTab {...props} user={{ id: "account-b" }} />)
+    expect(signal.aborted).toBe(true)
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("云端查询失败时允许重试，读取成功后才显示空态", async () => {
+    vi.mocked(readYear).mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce([])
+    render(<StatsTab {...createProps({ user: { id: "account-b" } })} />)
+    fireEvent.click(screen.getByText("年度手账"))
+    const retry = await screen.findByText("重新读取")
+    expect(screen.queryByText(/年还没有练习记录/)).toBeNull()
+    fireEvent.click(retry)
+    expect(await screen.findByText(/年还没有练习记录/)).toBeTruthy()
+    expect(screen.queryByText("保存本张")).toBeNull()
+  })
+
   it("空态显示暂无练习数据", () => {
     render(<StatsTab {...createProps()} />)
     expect(screen.getByText("暂无练习数据")).toBeTruthy()

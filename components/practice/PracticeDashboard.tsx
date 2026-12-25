@@ -1,11 +1,14 @@
 "use client"
 
+import { useEffect, useState, type ReactNode } from "react"
 import { motion } from "framer-motion"
 import { Lock, Volume } from "lucide-react"
 import type { PracticeOption } from "@/hooks/usePracticeData"
 import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { selectedPracticeGlass } from "./glass-styles"
 
 interface PracticeDashboardProps {
+  annualReview?: ReactNode
   practiceOptions: PracticeOption[]
   selectedOption: string | null
   lockedOptionIds: ReadonlySet<string>
@@ -15,6 +18,7 @@ interface PracticeDashboardProps {
 }
 
 export function PracticeDashboard({
+  annualReview,
   practiceOptions,
   selectedOption,
   lockedOptionIds,
@@ -23,8 +27,26 @@ export function PracticeDashboard({
   onStartPractice,
 }: PracticeDashboardProps) {
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-  const now = new Date()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    // A PWA may stay mounted past midnight or resume after several days.
+    let timer: ReturnType<typeof setTimeout>
+    function refreshDate() {
+      clearTimeout(timer)
+      const current = new Date()
+      setNow(current)
+      const nextDay = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1)
+      timer = setTimeout(refreshDate, nextDay.getTime() - current.getTime())
+    }
+    refreshDate()
+    document.addEventListener("visibilitychange", refreshDate)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", refreshDate)
+    }
+  }, [])
   const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const showReview = dateKey >= "2026-12-24" && dateKey < "2027-02-01"
   const moonDay = MOON_DAYS_2026.find(m => m.date === dateKey)
   const moonLabel = moonDay ? ` · ${moonDay.type === 'new' ? '新月' : '满月'}` : ''
   const dateStr = `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}${moonLabel}`
@@ -47,9 +69,10 @@ export function PracticeDashboard({
         </div>
       </header>
 
-      <p className="text-center text-xs text-muted-foreground font-serif mb-2">
-        {dateStr}
-      </p>
+      <div className="mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-serif max-[360px]:gap-x-1.5">
+        <p className="text-center text-xs text-muted-foreground">{dateStr}</p>
+        {showReview && annualReview}
+      </div>
 
       <div className="grid grid-cols-3 gap-2 p-4">
         {practiceOptions.map((option) => {
@@ -68,7 +91,7 @@ export function PracticeDashboard({
                 py-[6px] px-1 rounded-[20px] text-center font-serif transition-all duration-300
                 min-h-[72px] w-full flex flex-col items-center justify-center relative
                 ${(isSelected || isChantOn) && !isLocked
-                  ? "green-gradient text-primary-foreground backdrop-blur-[16px] border border-white/30 shadow-[0_8px_24px_rgba(45,90,39,0.3)]"
+                  ? selectedPracticeGlass
                   : isLocked
                     ? "bg-muted/50 text-muted-foreground/50 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border border-stone-100/30 opacity-50"
                     : isCustomButton
