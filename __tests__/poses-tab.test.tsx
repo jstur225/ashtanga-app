@@ -1,5 +1,5 @@
 ﻿import React from "react"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PosesTab } from "@/components/PosesTab"
 import { POSES } from "@/lib/pose-data"
@@ -12,14 +12,7 @@ vi.mock("sonner", () => ({ toast: vi.fn() }))
 
 vi.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  motion: new Proxy(
-    {},
-    {
-      get: (_target: unknown, tag: string) =>
-        ({ children, ...props }: React.HTMLAttributes<HTMLElement>) =>
-          React.createElement(tag, props, children),
-    },
-  ),
+  motion: { div: "div" },
 }))
 
 vi.mock("@/lib/analytics", () => ({
@@ -57,7 +50,7 @@ describe("PosesTab", () => {
     expect(files).toEqual(new Set(readdirSync(folder).filter(name => name.endsWith(".mp3"))))
   })
 
-  it("点击原有喇叭重播，切换或关闭详情后停止播放", () => {
+  it("仅预加载当前详情，播放后再点可重播，切换或关闭后停播", async () => {
     const play = vi.fn().mockResolvedValue(undefined)
     const pause = vi.fn()
     const audio = { play, pause, currentTime: 0 }
@@ -65,19 +58,21 @@ describe("PosesTab", () => {
     vi.stubGlobal("Audio", AudioMock)
     render(<PosesTab />)
     fireEvent.click(screen.getByRole("button", { name: "站立体式" }))
+    expect(AudioMock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("手抓脚趾前弯式"))
     const speaker = () => screen.getByRole("button", { name: /梵文发音/ })
-    expect(AudioMock).not.toHaveBeenCalled()
-    fireEvent.click(speaker())
     expect(AudioMock).toHaveBeenCalledWith("/audio/poses/padangusthasana.mp3?v=2")
+    expect(play).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(speaker()) })
+    expect(AudioMock).toHaveBeenCalledOnce()
     audio.currentTime = 0.5
     fireEvent.click(speaker())
     expect(audio.currentTime).toBe(0)
     expect(play).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole("button", { name: "下一个体式" }))
     expect(pause).toHaveBeenCalledTimes(1)
-    fireEvent.click(speaker())
     expect(AudioMock).toHaveBeenLastCalledWith("/audio/poses/padahastasana.mp3?v=2")
+    fireEvent.click(speaker())
     fireEvent.click(screen.getByRole("button", { name: "返回体式库" }))
     expect(pause).toHaveBeenCalledTimes(2)
   })
@@ -107,30 +102,57 @@ describe("PosesTab", () => {
     fireEvent.click(screen.getByText("Ekam"))
     const speaker = screen.getByRole("button", { name: /梵文发音/ })
     fireEvent.click(speaker)
-    await vi.advanceTimersByTimeAsync(8000)
+    await act(() => vi.advanceTimersByTimeAsync(8000))
     expect(pause).toHaveBeenCalledOnce()
+    expect(speaker.getAttribute("aria-busy")).toBe("false")
     expect(toast).toHaveBeenCalledWith("发音播放失败，请重试")
     fireEvent.click(speaker)
-    await vi.advanceTimersByTimeAsync(8000)
+    await act(() => vi.advanceTimersByTimeAsync(8000))
     expect(AudioMock).toHaveBeenCalledTimes(2)
     expect(toast).toHaveBeenCalledOnce()
   })
 
-  it("连点时忽略上次的失败，退到后台后不再出声或弹错", async () => {
+  it("首次点击立即反馈，慢网才显示文字，连点只播放一次，播完恢复", async () => {
     vi.useFakeTimers()
-    const play = vi.fn().mockRejectedValueOnce(new Error("interrupted")).mockReturnValue(new Promise(() => {}))
+    let start!: () => void
+    const play = vi.fn(() => new Promise<void>(resolve => { start = resolve }))
+    const audio = { play, pause: vi.fn(), currentTime: 0, onended: null as (() => void) | null }
+    vi.stubGlobal("Audio", vi.fn(function () { return audio }))
+    render(<PosesTab />)
+    fireEvent.click(screen.getByText("Ekam"))
+    const speaker = () => screen.getByRole("button", { name: /梵文发音/ })
+    fireEvent.click(speaker())
+    expect(speaker().getAttribute("aria-busy")).toBe("true")
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(screen.queryByText("正在加载发音…")).toBeNull()
+    fireEvent.click(speaker())
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(screen.getByText("正在加载发音…")).toBeTruthy()
+    expect(play).toHaveBeenCalledOnce()
+    await act(async () => start())
+    expect(speaker().getAttribute("aria-busy")).toBe("false")
+    expect(screen.queryByText("正在加载发音…")).toBeNull()
+    expect(speaker().className).toContain("text-white")
+    act(() => audio.onended?.())
+    expect(speaker().className).not.toContain("text-white")
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it("加载中退到后台后不再出声、显示等待提示或弹错", async () => {
+    vi.useFakeTimers()
+    const play = vi.fn().mockReturnValue(new Promise(() => {}))
     const pause = vi.fn()
     vi.stubGlobal("Audio", vi.fn(function () { return { play, pause, currentTime: 0 } }))
     render(<PosesTab />)
     fireEvent.click(screen.getByText("Ekam"))
     const speaker = screen.getByRole("button", { name: /梵文发音/ })
     fireEvent.click(speaker)
-    fireEvent.click(speaker)
-    await vi.advanceTimersByTimeAsync(1)
     expect(pause).not.toHaveBeenCalled()
     fireEvent(window, new Event("pagehide"))
     expect(pause).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(8000)
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    expect(screen.queryByText("正在加载发音…")).toBeNull()
     expect(toast).not.toHaveBeenCalled()
   })
 
