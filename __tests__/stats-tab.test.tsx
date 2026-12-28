@@ -1,5 +1,5 @@
 import React, { type ComponentProps } from "react"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { StatsTab } from "@/components/stats/StatsTab"
 import { readYear } from "@/lib/annual/source"
@@ -35,7 +35,10 @@ vi.mock("@/hooks/usePWAInstall", () => ({
   usePWAInstall: () => ({ promptInstall: vi.fn().mockResolvedValue(false) }),
 }))
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 function record(overrides: Partial<PracticeRecord> = {}): PracticeRecord {
   return {
@@ -85,10 +88,10 @@ describe("StatsTab", () => {
   it("身份未确定时禁用手账，切换账号后关闭旧手账并取消请求", async () => {
     const props = createProps({ user: { id: "account-a" } })
     const { rerender } = render(<StatsTab {...props} reportLoading />)
-    expect((screen.getByText("年度手账") as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByText("2026 年度手账") as HTMLButtonElement).disabled).toBe(true)
     vi.mocked(readYear).mockImplementationOnce(() => new Promise(() => {}))
     rerender(<StatsTab {...props} />)
-    fireEvent.click(screen.getByText("年度手账"))
+    fireEvent.click(screen.getByText("2026 年度手账"))
     await screen.findByText(/正在生成年度回顾/)
     const [owner, , signal] = vi.mocked(readYear).mock.calls.at(-1)!
     expect(owner).toBe("account-a")
@@ -100,7 +103,7 @@ describe("StatsTab", () => {
   it("云端查询失败时允许重试，读取成功后才显示空态", async () => {
     vi.mocked(readYear).mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce([])
     render(<StatsTab {...createProps({ user: { id: "account-b" } })} />)
-    fireEvent.click(screen.getByText("年度手账"))
+    fireEvent.click(screen.getByText("2026 年度手账"))
     const retry = await screen.findByText("重新读取")
     expect(screen.queryByText(/年还没有练习记录/)).toBeNull()
     fireEvent.click(retry)
@@ -108,9 +111,39 @@ describe("StatsTab", () => {
     expect(screen.queryByText("保存本张")).toBeNull()
   })
 
-  it("空态显示暂无练习数据", () => {
+  it("没有记录时也能预览 2027 全年和全部月相，再切回 2026", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 28))
     render(<StatsTab {...createProps()} />)
+    expect(screen.getByText("2026")).toBeTruthy()
+    expect(screen.getByLabelText("上一年").hasAttribute("disabled")).toBe(true)
+    fireEvent.click(screen.getByLabelText("下一年"))
+    expect(screen.getByText("2027")).toBeTruthy()
+    expect(screen.getByLabelText("下一年").hasAttribute("disabled")).toBe(true)
     expect(screen.getByText("暂无练习数据")).toBeTruthy()
+    expect(screen.getAllByTitle(/^2027-/)).toHaveLength(365)
+    expect(screen.getAllByTitle(/新月$/)).toHaveLength(13)
+    expect(screen.getAllByTitle(/满月$/)).toHaveLength(12)
+    expect(screen.getByTitle("2027-09-30: 新月").style.backgroundImage).toContain("new-moon.png")
+    fireEvent.click(screen.getByLabelText("上一年"))
+    expect(screen.getByText("2026")).toBeTruthy()
+    expect(screen.getByTitle("2026-12-24: 满月")).toBeTruthy()
+    expect(screen.queryByTitle(/^2027-/)).toBeNull()
+  })
+
+  it("元旦自动显示 2027，切回 2026 只切换热力图，累计天数不变", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59))
+    const practiceHistory = [record({ date: "2026-12-24" }), record({ date: "2027-01-08" })]
+    render(<StatsTab {...createProps({ practiceHistory })} />)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(screen.getByText("2027")).toBeTruthy()
+    expect(screen.getByTitle("2027-01-08: 60 分钟 · 新月")).toBeTruthy()
+    expect(screen.getByText("总熬汤天数").parentElement?.textContent).toBe("2总熬汤天数")
+    fireEvent.click(screen.getByLabelText("上一年"))
+    expect(screen.getByTitle("2026-12-24: 60 分钟 · 满月")).toBeTruthy()
+    expect(screen.getByText("总熬汤天数").parentElement?.textContent).toBe("2总熬汤天数")
+    expect(screen.queryByText("暂无练习数据")).toBeNull()
   })
 
   it("有数据时显示总熬汤天数、总时数和平均分钟", () => {

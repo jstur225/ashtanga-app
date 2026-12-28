@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
+import { useLocalToday } from "@/hooks/useLocalToday"
 import { motion } from "framer-motion"
 import { Lock, Volume } from "lucide-react"
 import type { PracticeOption } from "@/hooks/usePracticeData"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { moonPhaseMap } from "@/lib/moon-phases"
 import { selectedPracticeGlass } from "./glass-styles"
 
 interface PracticeDashboardProps {
@@ -27,28 +28,11 @@ export function PracticeDashboard({
   onStartPractice,
 }: PracticeDashboardProps) {
   const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    // A PWA may stay mounted past midnight or resume after several days.
-    let timer: ReturnType<typeof setTimeout>
-    function refreshDate() {
-      clearTimeout(timer)
-      const current = new Date()
-      setNow(current)
-      const nextDay = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1)
-      timer = setTimeout(refreshDate, nextDay.getTime() - current.getTime())
-    }
-    refreshDate()
-    document.addEventListener("visibilitychange", refreshDate)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener("visibilitychange", refreshDate)
-    }
-  }, [])
+  const now = useLocalToday()
   const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const showReview = dateKey >= "2026-12-24" && dateKey < "2027-02-01"
-  const moonDay = MOON_DAYS_2026.find(m => m.date === dateKey)
-  const moonLabel = moonDay ? ` · ${moonDay.type === 'new' ? '新月' : '满月'}` : ''
+  const moonDay = moonPhaseMap[dateKey]
+  const moonLabel = moonDay ? ` · ${moonDay.name}` : ''
   const dateStr = `${now.getMonth() + 1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}${moonLabel}`
 
   return (

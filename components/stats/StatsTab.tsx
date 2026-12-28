@@ -1,15 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { AnnualReportEntry } from "@/components/annual/AnnualReportEntry"
 import dynamic from "next/dynamic"
 import { AnimatePresence, motion } from "framer-motion"
-import { ChevronRight, Crown, Download, Loader2, Settings, Sparkles, User } from "lucide-react"
+import { ChevronLeft, ChevronRight, Crown, Download, Loader2, Settings, Sparkles, User } from "lucide-react"
 import { toast } from "sonner"
 import { PWAInstallBanner } from "@/components/PWAInstallBanner"
 import { usePWAInstall } from "@/hooks/usePWAInstall"
 import type { PracticeOption, PracticeRecord, UserProfile } from "@/hooks/usePracticeData"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { useLocalToday } from "@/hooks/useLocalToday"
+import { moonPhaseMap, moonPhaseYears } from "@/lib/moon-phases"
 import { getColorClass } from "@/lib/sync-utils"
 import { buildYearMonthGroups, calculateTotalStats, maskEmail } from "@/lib/stats-utils"
 
@@ -18,8 +19,6 @@ const PWAInstallTutorialModal = dynamic(
   { ssr: false }
 )
 
-const NEW_MOON_ICON = "/moon-phase/new-moon.png"
-const FULL_MOON_ICON = "/moon-phase/full-moon.png"
 const UNIFIED_COLS = 16
 
 // ⭐ 滚动位置记忆：tab 切换时组件 unmount，下次 mount 时从 sessionStorage 恢复。
@@ -49,18 +48,6 @@ export interface StatsTabProps {
   reportLoading?: boolean
   showPWAInstallTutorial: boolean
   setShowPWAInstallTutorial: (value: boolean) => void
-}
-
-function getMoonPhaseMap() {
-  const map: Record<string, { type: "new" | "full"; icon: string; name: string }> = {}
-  MOON_DAYS_2026.forEach((moonDay) => {
-    map[moonDay.date] = {
-      type: moonDay.type,
-      icon: moonDay.type === "new" ? NEW_MOON_ICON : FULL_MOON_ICON,
-      name: moonDay.type === "new" ? "新月" : "满月",
-    }
-  })
-  return map
 }
 
 function ProBadge({ isPro, daysRemaining }: { isPro: boolean; daysRemaining?: number }) {
@@ -167,13 +154,23 @@ export function StatsTab({
     }
   }
 
-  const today = new Date()
-  const currentYear = today.getFullYear()
+  const currentYear = useLocalToday().getFullYear()
+  const [selectedYear, setSelectedYear] = useState<number | null>(null)
+  const viewYear = selectedYear ?? currentYear
+  const years = [...new Set([...moonPhaseYears, currentYear])].sort((a, b) => a - b)
+  const yearIndex = years.indexOf(viewYear)
+  const changeYear = (direction: -1 | 1) => {
+    const year = years[yearIndex + direction]
+    if (year !== undefined) setSelectedYear(year === currentYear ? null : year)
+  }
   const totalStats = useMemo(() => calculateTotalStats(practiceHistory, profile), [practiceHistory, profile])
-  const moonPhaseMap = useMemo(() => getMoonPhaseMap(), [])
+  const yearRecords = useMemo(
+    () => practiceHistory.filter((record) => record.date.startsWith(`${viewYear}-`)),
+    [practiceHistory, viewYear]
+  )
   const monthGroups = useMemo(
-    () => (practiceHistory.length > 0 ? buildYearMonthGroups(practiceHistory, practiceOptions, !!membership?.is_active, currentYear) : []),
-    [practiceHistory, practiceOptions, membership?.is_active, currentYear]
+    () => buildYearMonthGroups(yearRecords, practiceOptions, !!membership?.is_active, viewYear),
+    [yearRecords, practiceOptions, membership?.is_active, viewYear]
   )
 
   const dynamicText = "练习是连贯的珍珠"
@@ -306,91 +303,113 @@ export function StatsTab({
             />
           </div>
 
-          <div className="p-4 pt-0">
-            {monthGroups.length === 0 ? (
-              <div className="text-center text-sm text-stone-400 font-serif py-8">暂无练习数据</div>
-            ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key="heatmap"
-                  initial={{ opacity: 0, scale: 1.05 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{
-                    duration: 0.3,
-                    ease: "easeOut",
-                  }}
-                  className="flex flex-col"
-                  style={{ gap: dotConfig.sectionGap }}
-                >
-                  {monthGroups.map((month) => (
-                    <div key={month.monthKey} className="flex items-start" style={{ gap: dotConfig.gap }}>
-                      <div
-                        className="text-xs text-zinc-400 font-serif italic shrink-0 flex items-center justify-start"
-                        style={{
-                          width: dotConfig.labelWidth,
-                          height: dotConfig.dotSize,
-                        }}
-                      >
-                        {month.monthLabel}
-                      </div>
+          <div className="px-4 pb-1">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key="heatmap"
+                initial={{ opacity: 0, scale: 1.05 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{
+                  duration: 0.3,
+                  ease: "easeOut",
+                }}
+                className="flex flex-col"
+                style={{ gap: dotConfig.sectionGap }}
+              >
+                {monthGroups.map((month) => (
+                  <div key={month.monthKey} className="flex items-start" style={{ gap: dotConfig.gap }}>
+                    <div
+                      className="text-xs text-zinc-400 font-serif italic shrink-0 flex items-center justify-start"
+                      style={{
+                        width: dotConfig.labelWidth,
+                        height: dotConfig.dotSize,
+                      }}
+                    >
+                      {month.monthLabel}
+                    </div>
 
-                      <div
-                        className="grid flex-1"
-                        style={{
-                          gridTemplateColumns: `repeat(${UNIFIED_COLS}, minmax(0, 1fr))`,
-                          gap: dotConfig.gap,
-                        }}
-                      >
-                        {month.days.map((day) => {
-                          const moonInfo = moonPhaseMap[day.date]
-                          const isMoonDay = !!moonInfo
-                          const hasPractice = day.count > 0
+                    <div
+                      className="grid flex-1"
+                      style={{
+                        gridTemplateColumns: `repeat(${UNIFIED_COLS}, minmax(0, 1fr))`,
+                        gap: dotConfig.gap,
+                      }}
+                    >
+                      {month.days.map((day) => {
+                        const moonInfo = moonPhaseMap[day.date]
+                        const isMoonDay = !!moonInfo
+                        const hasPractice = day.count > 0
 
-                          if (isMoonDay && !hasPractice) {
-                            return (
-                              <div
-                                key={day.date}
-                                className="rounded-full w-[12px] h-[12px] bg-stone-100"
-                                style={{
-                                  backgroundImage: `url(${moonInfo!.icon})`,
-                                  backgroundSize: "115%",
-                                  backgroundPosition: "center",
-                                }}
-                                title={`${day.date}: ${moonInfo!.name}`}
-                              />
-                            )
-                          }
-
-                          if (isMoonDay) {
-                            return (
-                              <div
-                                key={day.date}
-                                className="relative w-[12px] h-[12px] flex items-center justify-center"
-                                title={`${day.date}: ${day.count} 分钟 · ${moonInfo!.name}`}
-                              >
-                                <div
-                                  className={`${getColorClass(day.colorLevel || 3)} rounded-full w-[12px] h-[12px] shadow-[0_2px_8px_rgba(45,90,39,0.3)]`}
-                                />
-                                <div className="absolute w-[2px] h-[2px] rounded-full bg-[#FFE066] shadow-[0_0_4px_rgba(255,224,102,0.8)]" />
-                              </div>
-                            )
-                          }
-
-                          const dayColor = day.colorLevel > 0 ? getColorClass(day.colorLevel) : "bg-stone-100"
+                        if (isMoonDay && !hasPractice) {
                           return (
                             <div
                               key={day.date}
-                              className={`${dayColor} rounded-full w-[12px] h-[12px]`}
-                              title={`${day.date}: ${day.count} 分钟`}
+                              className="rounded-full w-[12px] h-[12px] bg-stone-100"
+                              style={{
+                                backgroundImage: `url(${moonInfo!.icon})`,
+                                backgroundSize: "115%",
+                                backgroundPosition: "center",
+                              }}
+                              title={`${day.date}: ${moonInfo!.name}`}
                             />
                           )
-                        })}
-                      </div>
+                        }
+
+                        if (isMoonDay) {
+                          return (
+                            <div
+                              key={day.date}
+                              className="relative w-[12px] h-[12px] flex items-center justify-center"
+                              title={`${day.date}: ${day.count} 分钟 · ${moonInfo!.name}`}
+                            >
+                              <div
+                                className={`${getColorClass(day.colorLevel || 3)} rounded-full w-[12px] h-[12px] shadow-[0_2px_8px_rgba(45,90,39,0.3)]`}
+                              />
+                              <div className="absolute w-[2px] h-[2px] rounded-full bg-[#FFE066] shadow-[0_0_4px_rgba(255,224,102,0.8)]" />
+                            </div>
+                          )
+                        }
+
+                        const dayColor = day.colorLevel > 0 ? getColorClass(day.colorLevel) : "bg-stone-100"
+                        return (
+                          <div
+                            key={day.date}
+                            className={`${dayColor} rounded-full w-[12px] h-[12px]`}
+                            title={`${day.date}: ${day.count} 分钟`}
+                          />
+                        )
+                      })}
                     </div>
-                  ))}
-                </motion.div>
-              </AnimatePresence>
+                  </div>
+                ))}
+              </motion.div>
+            </AnimatePresence>
+            <div role="group" aria-label="全年视图年份" className="mt-2 flex items-center justify-center text-stone-500">
+              <button
+                type="button"
+                aria-label="上一年"
+                disabled={yearIndex === 0}
+                onClick={() => changeYear(-1)}
+                className="flex size-11 items-center justify-center hover:enabled:text-stone-700 disabled:opacity-35"
+              >
+                <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
+              </button>
+              <span aria-live="polite" className="font-serif text-sm italic tracking-wider tabular-nums">
+                {viewYear}
+              </span>
+              <button
+                type="button"
+                aria-label="下一年"
+                disabled={yearIndex === years.length - 1}
+                onClick={() => changeYear(1)}
+                className="flex size-11 items-center justify-center hover:enabled:text-stone-700 disabled:opacity-35"
+              >
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden />
+              </button>
+            </div>
+            {yearRecords.length === 0 && (
+              <div className="pb-3 text-center text-xs text-stone-400 font-serif">暂无练习数据</div>
             )}
           </div>
         </div>
