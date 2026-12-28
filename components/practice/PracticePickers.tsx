@@ -4,26 +4,11 @@ import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { MoonDayButton } from "@/components/journal/MoonDayButton"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
-
-const NEW_MOON_ICON = '/moon-phase/new-moon.png'
-const FULL_MOON_ICON = '/moon-phase/full-moon.png'
+import { moonPhaseMap } from "@/lib/moon-phases"
 
 function parseLocalDate(value: string): Date {
   const [year, month, day] = value.split('-').map(Number)
   return new Date(year, month - 1, day)
-}
-
-function getMoonPhaseMap() {
-  const map: Record<string, { type: 'new' | 'full'; icon: string; name: string }> = {}
-  MOON_DAYS_2026.forEach((moonDay) => {
-    map[moonDay.date] = {
-      type: moonDay.type,
-      icon: moonDay.type === 'new' ? NEW_MOON_ICON : FULL_MOON_ICON,
-      name: moonDay.type === 'new' ? '新月' : '满月',
-    }
-  })
-  return map
 }
 
 export function ZenDatePicker({
@@ -54,8 +39,6 @@ export function ZenDatePicker({
     for (let day = 1; day <= daysInMonth; day += 1) days.push(day)
     return days
   }, [startDayOfWeek, daysInMonth])
-  const moonPhaseMap = useMemo(() => getMoonPhaseMap(), [])
-
   const handleDayClick = (day: number) => {
     const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
     if (maxDate && dateStr > maxDate) return

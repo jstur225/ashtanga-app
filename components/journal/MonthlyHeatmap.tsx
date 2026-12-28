@@ -5,12 +5,9 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ChevronLeft, ChevronRight, Cloud, MessageCircle, Pencil, Plus } from "lucide-react"
 import { MoonDayButton } from "@/components/journal/MoonDayButton"
 import type { PracticeOption, PracticeRecord } from "@/hooks/usePracticeData"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { moonPhaseMap } from "@/lib/moon-phases"
 import { getEffectiveOptionColor } from "@/lib/sync-utils"
 import { getLocalDateStr } from "@/lib/stats-utils"
-
-const NEW_MOON_ICON = "/moon-phase/new-moon.png"
-const FULL_MOON_ICON = "/moon-phase/full-moon.png"
 
 type SyncStatus = "idle" | "syncing" | "success" | "error"
 
@@ -31,18 +28,6 @@ interface MonthlyHeatmapProps {
   onReadInvite: () => void
   onShowMembershipPrompt?: () => void
   isPro?: boolean
-}
-
-function getMoonPhaseMap() {
-  const map: Record<string, { type: "new" | "full"; icon: string; name: string }> = {}
-  MOON_DAYS_2026.forEach((moonDay) => {
-    map[moonDay.date] = {
-      type: moonDay.type,
-      icon: moonDay.type === "new" ? NEW_MOON_ICON : FULL_MOON_ICON,
-      name: moonDay.type === "new" ? "新月" : "满月",
-    }
-  })
-  return map
 }
 
 function SyncButton({
@@ -152,7 +137,6 @@ export function MonthlyHeatmap({
     return map
   }, [practiceHistory])
 
-  const moonPhaseMap = useMemo(() => getMoonPhaseMap(), [])
   const [moonDayDialog, setMoonDayDialog] = useState<{
     open: boolean
     type: "new" | "full" | null
@@ -219,6 +203,7 @@ export function MonthlyHeatmap({
           </button>
           <button
             type="button"
+            aria-label="上个月"
             onClick={goToPreviousMonth}
             className="w-7 h-7 rounded-full green-gradient-deep border border-white/20 shadow-[0_2px_6px_rgba(45,90,39,0.2)] flex items-center justify-center text-white"
           >
@@ -233,6 +218,7 @@ export function MonthlyHeatmap({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            aria-label="下个月"
             onClick={goToNextMonth}
             className="w-7 h-7 rounded-full green-gradient-deep border border-white/20 shadow-[0_2px_6px_rgba(45,90,39,0.2)] flex items-center justify-center text-white"
           >

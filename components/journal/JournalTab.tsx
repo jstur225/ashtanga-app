@@ -9,7 +9,7 @@ import { MonthlyStatsShareModal } from "@/components/MonthlyStatsShareModal"
 import { AddPracticeModal, EditRecordModal } from "@/components/practice-record/RecordModals"
 import { ShareCardModal } from "@/components/ShareCardModal"
 import type { PracticeOption, PracticeRecord, UserProfile } from "@/hooks/usePracticeData"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
+import { moonPhaseMap } from "@/lib/moon-phases"
 import { cn } from "@/lib/utils"
 
 type SyncStatus = "idle" | "syncing" | "success" | "error"
@@ -41,21 +41,6 @@ interface JournalTabProps {
   onReadInvite: () => void
   onShowMembershipPrompt?: () => void
   isPro?: boolean
-}
-
-const NEW_MOON_ICON = "/moon-phase/new-moon.png"
-const FULL_MOON_ICON = "/moon-phase/full-moon.png"
-
-function getMoonPhaseMap() {
-  const map: Record<string, { type: "new" | "full"; icon: string; name: string }> = {}
-  MOON_DAYS_2026.forEach((moonDay) => {
-    map[moonDay.date] = {
-      type: moonDay.type,
-      icon: moonDay.type === "new" ? NEW_MOON_ICON : FULL_MOON_ICON,
-      name: moonDay.type === "new" ? "新月" : "满月",
-    }
-  })
-  return map
 }
 
 function formatTimelineDate(dateStr: string): string {
@@ -125,7 +110,6 @@ export function JournalTab({
     month.getMonth() === earliestRecordMonth.getMonth()
   ))
 
-  const moonPhaseMap = useMemo(() => getMoonPhaseMap(), [])
   const dateToIdMap = useMemo(() => {
     const map: Record<string, string> = {}
     practiceHistory.forEach((record) => {

@@ -36,7 +36,7 @@ export function AnnualReportEntry({ records, options, user, profileOwner, loadin
         {featured ? (
           <><BookOpen size={14} strokeWidth={1.7} aria-hidden />{ANNUAL_REVIEW_YEAR}回顾</>
         ) : (
-          <>年度手账 <ChevronRight size={14} aria-hidden /></>
+          <>{ANNUAL_REVIEW_YEAR} 年度手账 <ChevronRight size={14} aria-hidden /></>
         )}
       </button>
       {reportOwner === owner && !locked && (

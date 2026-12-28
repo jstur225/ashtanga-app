@@ -5,22 +5,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ChevronLeft, ChevronRight, X } from "lucide-react"
 import { MoonDayButton } from "@/components/journal/MoonDayButton"
 import type { PracticeOption, PracticeRecord } from "@/hooks/usePracticeData"
-import { MOON_DAYS_2026 } from "@/lib/moon-phase-data"
-
-const NEW_MOON_ICON = "/moon-phase/new-moon.png"
-const FULL_MOON_ICON = "/moon-phase/full-moon.png"
-
-function getMoonPhaseMap() {
-  const map: Record<string, { type: "new" | "full"; icon: string; name: string }> = {}
-  MOON_DAYS_2026.forEach((moonDay) => {
-    map[moonDay.date] = {
-      type: moonDay.type,
-      icon: moonDay.type === "new" ? NEW_MOON_ICON : FULL_MOON_ICON,
-      name: moonDay.type === "new" ? "新月" : "满月",
-    }
-  })
-  return map
-}
+import { moonPhaseMap } from "@/lib/moon-phases"
 
 export function DatePickerModal({
   isOpen,
@@ -57,8 +42,6 @@ export function DatePickerModal({
     })
     return map
   }, [practiceHistory])
-
-  const moonPhaseMap = useMemo(() => getMoonPhaseMap(), [])
 
   const calendarDays = useMemo(() => {
     const days: (number | null)[] = []

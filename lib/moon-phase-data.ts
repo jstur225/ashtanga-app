@@ -42,3 +42,32 @@ export const MOON_DAYS_2026: MoonDayDate[] = [
   { date: "2026-12-09", type: "new" },
   { date: "2026-12-24", type: "full" },
 ]
+
+// 按北京时间（UTC+8）取日期。来源 https://aa.usno.navy.mil/api/moon/phases/year?year=2027
+export const MOON_DAYS_2027: MoonDayDate[] = [
+  { date: "2027-01-08", type: "new" },
+  { date: "2027-01-22", type: "full" },
+  { date: "2027-02-06", type: "new" },
+  { date: "2027-02-21", type: "full" },
+  { date: "2027-03-08", type: "new" },
+  { date: "2027-03-22", type: "full" },
+  { date: "2027-04-07", type: "new" },
+  { date: "2027-04-21", type: "full" },
+  { date: "2027-05-06", type: "new" },
+  { date: "2027-05-20", type: "full" },
+  { date: "2027-06-05", type: "new" },
+  { date: "2027-06-19", type: "full" },
+  { date: "2027-07-04", type: "new" },
+  { date: "2027-07-18", type: "full" },
+  { date: "2027-08-02", type: "new" },
+  { date: "2027-08-17", type: "full" },
+  { date: "2027-09-01", type: "new" },
+  { date: "2027-09-16", type: "full" },
+  { date: "2027-09-30", type: "new" },
+  { date: "2027-10-15", type: "full" },
+  { date: "2027-10-29", type: "new" },
+  { date: "2027-11-14", type: "full" },
+  { date: "2027-11-28", type: "new" },
+  { date: "2027-12-14", type: "full" },
+  { date: "2027-12-28", type: "new" },
+]
